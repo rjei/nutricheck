@@ -12,7 +12,20 @@
           "package_name": "com.example.nutricheck"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "1007516535377-iadd4uh7gqjpaai5bqbqd4a57dak88cg.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.nutricheck",
+            "certificate_hash": "b40cb550d4b3e13c6a23586f6d478e572c35bf97"
+          }
+        },
+        {
+          "client_id": "1007516535377-56j5nc9n8fs74s1sunt44jbp2btrkdng.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyBNGpXS0aAtJfjx8SXc3xyM5ytdKMACx_Y"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1007516535377-56j5nc9n8fs74s1sunt44jbp2btrkdng.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
