@@ -12,6 +12,7 @@ import '../screens/home_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/notification_screen.dart';
 import '../screens/product_detail_screen.dart';
+import '../screens/register_screen.dart';
 import '../screens/scan_screen.dart';
 import '../screens/search_screen.dart';
 import '../services/auth_service.dart';
@@ -24,6 +25,7 @@ class AppRoutes {
 
   static const String home = '/';
   static const String login = '/login';
+  static const String register = '/register';
   static const String search = '/search';
   static const String scan = '/scan';
   static const String activity = '/activity';
@@ -44,7 +46,7 @@ class AppRoutes {
       final location = state.matchedLocation;
 
       if (!loggedIn) {
-        return location == login ? null : login;
+        return (location == login || location == register) ? null : login;
       }
 
       final hasCompletedSurvey =
@@ -53,7 +55,7 @@ class AppRoutes {
         return location == healthSurvey ? null : healthSurvey;
       }
 
-      if (location == login) {
+      if (location == login || location == register) {
         return home;
       }
       return null;
@@ -73,6 +75,14 @@ class AppRoutes {
         pageBuilder: (context, state) => _fadeThroughPage(
           state: state,
           child: const LoginScreen(),
+        ),
+      ),
+      GoRoute(
+        path: register,
+        name: register,
+        pageBuilder: (context, state) => _fadeThroughPage(
+          state: state,
+          child: const RegisterScreen(),
         ),
       ),
       GoRoute(

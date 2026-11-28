@@ -1,8 +1,11 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+
+import '../constants/routes.dart';
 import '../services/auth_service.dart';
-import 'register_screen.dart';
-import 'home_screen.dart';
+import '../widgets/auth_form_components.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -16,363 +19,295 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _rememberMe = true;
+  bool _isLoading = false;
+  bool _isGoogleLoading = false;
   final _authService = AuthService();
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
 
   Future<void> _handleLogin() async {
     final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
+    final password = _passwordController.text;
 
     if (email.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Silakan isi email dan kata sandi Anda.',
-            style: GoogleFonts.plusJakartaSans(fontSize: 12),
-          ),
-          backgroundColor: Colors.red[700],
-        ),
-      );
+      _showMessage('Silakan isi email dan kata sandi Anda.', isError: true);
       return;
     }
 
-    final success = await _authService.loginAsync(email, password);
-    if (!mounted) return;
-    if (success) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const HomeScreen()),
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Email atau kata sandi salah. Silakan coba lagi.',
-            style: GoogleFonts.plusJakartaSans(fontSize: 12),
-          ),
-          backgroundColor: Colors.red[700],
-        ),
-      );
+    setState(() => _isLoading = true);
+    try {
+      final success = await _authService.loginAsync(email, password);
+      if (!mounted) return;
+      if (success) {
+        final completed =
+            _authService.currentUser?.hasCompletedHealthSurvey ?? false;
+        context.go(completed ? AppRoutes.home : AppRoutes.healthSurvey);
+      } else {
+        _showMessage(
+          'Email atau kata sandi salah. Silakan coba lagi.',
+          isError: true,
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      _showMessage('Gagal masuk. Periksa koneksi Anda.', isError: true);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  Future<void> _handleGoogleLogin() async {
+    setState(() => _isGoogleLoading = true);
+    try {
+      final success = await _authService.signInWithGoogle();
+      if (!mounted) return;
+      if (!success) {
+        _showMessage('Masuk dengan Google dibatalkan.', isError: true);
+        return;
+      }
+      final completed =
+          _authService.currentUser?.hasCompletedHealthSurvey ?? false;
+      context.go(completed ? AppRoutes.home : AppRoutes.healthSurvey);
+    } catch (_) {
+      if (!mounted) return;
+      _showMessage(
+        'Gagal masuk dengan Google. Periksa konfigurasi atau koneksi.',
+        isError: true,
+      );
+    } finally {
+      if (mounted) setState(() => _isGoogleLoading = false);
+    }
+  }
+
+  Future<void> _handleForgotPassword() async {
+    final resetController = TextEditingController(
+      text: _emailController.text.trim(),
+    );
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'Reset Kata Sandi',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: TextField(
+          controller: resetController,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(
+            hintText: 'Masukkan email akun Anda',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AuthHeroLayout.primaryGreen,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              final targetEmail = resetController.text.trim();
+              if (targetEmail.isEmpty) return;
+              try {
+                await FirebaseAuth.instance
+                    .sendPasswordResetEmail(email: targetEmail);
+                if (!ctx.mounted) return;
+                Navigator.pop(ctx);
+                _showMessage(
+                  'Tautan reset kata sandi telah dikirim ke $targetEmail.',
+                );
+              } catch (_) {
+                if (!ctx.mounted) return;
+                Navigator.pop(ctx);
+                _showMessage(
+                  'Gagal mengirim email reset. Pastikan email valid.',
+                  isError: true,
+                );
+              }
+            },
+            child: const Text('Kirim'),
+          ),
+        ],
+      ),
+    );
+    resetController.dispose();
+  }
+
+  void _showMessage(String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message, style: GoogleFonts.plusJakartaSans(fontSize: 12)),
+        backgroundColor:
+            isError ? Colors.red[700] : AuthHeroLayout.primaryGreen,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    const primaryGreen = Color(0xFF0F5132);
+    const primaryGreen = AuthHeroLayout.primaryGreen;
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
+    return AuthHeroLayout(
+      appBarTitle: 'Sign In',
+      headerTitle: 'Selamat Datang',
+      headerSubtitle:
+          'Masuk ke akun Nutricheck untuk memantau\nasupan aditif dan kesehatan Anda.',
+      showBackButton: false,
+      cardChild: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AuthGoogleButton(
+            label: 'Masuk dengan Google',
+            isLoading: _isGoogleLoading,
+            onPressed: _isLoading ? null : _handleGoogleLogin,
+          ),
+          const SizedBox(height: 18),
+          const AuthOrDivider(),
+          const SizedBox(height: 16),
+          AuthLabeledField(
+            label: 'Alamat Email',
+            controller: _emailController,
+            hintText: 'nama@email.com',
+            prefixIcon: Icons.mail_outline_rounded,
+            keyboardType: TextInputType.emailAddress,
+          ),
+          const SizedBox(height: 14),
+          AuthLabeledField(
+            label: 'Kata Sandi',
+            controller: _passwordController,
+            hintText: 'Masukkan kata sandi Anda',
+            prefixIcon: Icons.lock_outline_rounded,
+            obscureText: _obscurePassword,
+            suffixIcon: IconButton(
+              icon: Icon(
+                _obscurePassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                color: const Color(0xFF94A3B8),
+                size: 19,
+              ),
+              onPressed: () =>
+                  setState(() => _obscurePassword = !_obscurePassword),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              // Top Header Row (Back Button & Logo Title)
               Row(
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.favorite_border_rounded, color: primaryGreen, size: 20),
-                  const SizedBox(width: 6),
+                  SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: Checkbox(
+                      value: _rememberMe,
+                      activeColor: primaryGreen,
+                      side: const BorderSide(color: Color(0xFFCBD5E1)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      onChanged: (val) =>
+                          setState(() => _rememberMe = val ?? false),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   Text(
-                    'Nutricheck',
-                    style: GoogleFonts.comfortaa(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 32),
-
-              // Title & Subtitle
-              Text(
-                'Nutricheck Login Now',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: const Color(0xFF0F172A),
-                  letterSpacing: -0.5,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Masuk ke akun Nutricheck untuk memantau\nasupan aditif dan kesehatan Anda.',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 13,
-                  color: Colors.grey[500],
-                  height: 1.4,
-                ),
-              ),
-
-              const SizedBox(height: 36),
-
-              // Email Input Field
-              TextField(
-                controller: _emailController,
-                keyboardType: TextInputType.emailAddress,
-                style: GoogleFonts.plusJakartaSans(fontSize: 14, color: Colors.black87),
-                decoration: InputDecoration(
-                  labelText: 'Email',
-                  labelStyle: GoogleFonts.plusJakartaSans(color: Colors.grey[500], fontSize: 13),
-                  prefixIcon: Icon(Icons.mail_outline_rounded, color: Colors.grey[400], size: 20),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: const BorderSide(color: primaryGreen, width: 1.5),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
-              // Password Input Field
-              TextField(
-                controller: _passwordController,
-                obscureText: _obscurePassword,
-                style: GoogleFonts.plusJakartaSans(fontSize: 14, color: Colors.black87),
-                decoration: InputDecoration(
-                  labelText: 'Password',
-                  labelStyle: GoogleFonts.plusJakartaSans(color: Colors.grey[500], fontSize: 13),
-                  prefixIcon: Icon(Icons.lock_outline_rounded, color: Colors.grey[400], size: 20),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                      color: Colors.grey[400],
-                      size: 20,
-                    ),
-                    onPressed: () {
-                      setState(() {
-                        _obscurePassword = !_obscurePassword;
-                      });
-                    },
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: const BorderSide(color: primaryGreen, width: 1.5),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 14),
-
-              // Checkbox Remember Me & Forgot Password
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: Checkbox(
-                          value: _rememberMe,
-                          activeColor: primaryGreen,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          onChanged: (val) {
-                            setState(() {
-                              _rememberMe = val ?? false;
-                            });
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Ingat Saya',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
-                          color: Colors.black87,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                  GestureDetector(
-                    onTap: () {},
-                    child: Text(
-                      'Lupa Password?',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        color: primaryGreen,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 28),
-
-              // Primary Login Button
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: _handleLogin,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryGreen,
-                    elevation: 2,
-                    shadowColor: primaryGreen.withValues(alpha: 0.3),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(26),
-                    ),
-                  ),
-                  child: Text(
-                    'Masuk ke Akun',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 32),
-
-              // Social Login Divider
-              Row(
-                children: [
-                  Expanded(child: Divider(color: Colors.grey[200])),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: Text(
-                      'Atau login dengan',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11,
-                        color: Colors.grey[400],
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  Expanded(child: Divider(color: Colors.grey[200])),
-                ],
-              ),
-
-              const SizedBox(height: 24),
-
-              // Social Buttons (Google & Apple)
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.grey[200]!),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            'G',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.red[600],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Google',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: const Color(0xFF0F172A),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Container(
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.grey[200]!),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.apple, color: Colors.black, size: 20),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Apple',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: const Color(0xFF0F172A),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 36),
-
-              // Footer Register Link
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'Belum punya akun? ',
+                    'Ingat Saya',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12,
-                      color: Colors.grey[500],
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (context) => const RegisterScreen()),
-                      );
-                    },
-                    child: Text(
-                      'Daftar Sekarang',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: primaryGreen,
-                      ),
+                      color: const Color(0xFF334155),
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ],
               ),
-
-              const SizedBox(height: 16),
+              GestureDetector(
+                onTap: _handleForgotPassword,
+                child: Text(
+                  'Lupa Password?',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    color: primaryGreen,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
             ],
           ),
-        ),
+          const SizedBox(height: 22),
+          SizedBox(
+            height: 50,
+            child: ElevatedButton(
+              onPressed:
+                  (_isLoading || _isGoogleLoading) ? null : _handleLogin,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primaryGreen,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(25),
+                ),
+              ),
+              child: _isLoading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          'Masuk ke Akun',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.arrow_forward_rounded, size: 18),
+                      ],
+                    ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'Belum punya akun? ',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  color: const Color(0xFF64748B),
+                ),
+              ),
+              GestureDetector(
+                onTap: () => context.go(AppRoutes.register),
+                child: Text(
+                  'Daftar Sekarang',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: primaryGreen,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
