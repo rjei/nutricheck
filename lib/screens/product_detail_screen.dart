@@ -11,6 +11,7 @@ import '../data/models/risk_level.dart';
 import '../data/repositories/product_repository.dart';
 import '../services/auth_service.dart';
 import '../services/favorite_service.dart';
+import '../services/scan_history_service.dart';
 import '../widgets/ai_floating_button.dart';
 import '../widgets/ocr_scan_dialog.dart';
 
@@ -34,6 +35,7 @@ class ProductDetailScreen extends StatefulWidget {
 
 class _ProductDetailScreenState extends State<ProductDetailScreen> {
   bool _isConsumed = false;
+  String? _historyRecordId;
 
   late Product _product = widget.product;
   ProductAnalysis? _analysis;
@@ -62,6 +64,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         _product = full;
         _analysis = analysis;
       });
+      await _persistScanRecord(analysis);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -308,14 +311,44 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     );
   }
 
-  void _toggleConsumed() {
+  Future<void> _persistScanRecord(ProductAnalysis analysis) async {
+    if (widget.repository != null) return;
+    try {
+      final record = await ScanHistoryService.instance.recordScan(analysis);
+      if (!mounted || record == null) return;
+      setState(() {
+        _historyRecordId = record.id;
+        _isConsumed = record.isConsumed;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _toggleConsumed() async {
+    final nextValue = !_isConsumed;
     setState(() {
-      _isConsumed = !_isConsumed;
+      _isConsumed = nextValue;
     });
+
+    if (widget.repository == null) {
+      try {
+        if (_historyRecordId != null) {
+          await ScanHistoryService.instance
+              .setConsumed(_historyRecordId!, nextValue);
+        } else if (_analysis != null) {
+          final record = await ScanHistoryService.instance.recordScan(
+            _analysis!,
+            isConsumed: nextValue,
+          );
+          _historyRecordId = record?.id;
+        }
+      } catch (_) {}
+    }
+
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          _isConsumed
+          nextValue
               ? 'Produk ditandai sebagai telah dikonsumsi.'
               : 'Status dikonsumsi dibatalkan.',
           style: _bodyStyle(color: Colors.white),
