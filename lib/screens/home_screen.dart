@@ -2,16 +2,12 @@ import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 
 import '../constants/app_colors.dart';
-import '../constants/routes.dart';
-import '../data/models/product.dart';
-import '../models/home_dashboard_data.dart';
 import '../services/home_data_service.dart';
 import '../widgets/adi_card_widget.dart';
 import '../widgets/ai_floating_button.dart';
 import '../widgets/app_footer.dart';
 import '../widgets/app_header.dart';
 import '../widgets/dominant_component_widget.dart';
-import '../widgets/recent_scan_widget.dart';
 import 'activity_screen.dart';
 import 'profile_screen.dart';
 import 'scan_screen.dart';
@@ -41,16 +37,6 @@ class _HomeScreenState extends State<HomeScreen> {
       _previousIndex = _currentIndex;
       _currentIndex = index;
     });
-  }
-
-  void _handleRecentProductTap(RecentScanItem item) {
-    AppRoutes.pushProductDetail(
-      context,
-      product: Product.local(
-        name: item.productName,
-        brand: item.brand,
-      ),
-    );
   }
 
   Widget _buildTabPage(int index) {
@@ -83,13 +69,10 @@ class _HomeScreenState extends State<HomeScreen> {
               final dailyAdiSummary = _dataService.dailyAdiSummary;
               final weeklyPoints = _dataService.weeklyTrendPoints;
               final dominantComponents = _dataService.dominantComponents;
-              final latestScan = _dataService.latestScanItem;
 
               return RefreshIndicator(
                 color: AppColors.primary,
-                onRefresh: () async {
-                  await Future.delayed(const Duration(milliseconds: 500));
-                },
+                onRefresh: () => _dataService.refresh(),
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(
                     parent: ClampingScrollPhysics(),
@@ -104,17 +87,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       AdiCardWidget(
                         summary: dailyAdiSummary,
                         weeklyPoints: weeklyPoints,
+                        selectedPeriod: _dataService.selectedPeriod,
+                        selectedMetric: _dataService.selectedMetric,
+                        onPeriodChanged: _dataService.setTrendPeriod,
+                        onMetricChanged: _dataService.setTrendMetric,
                       ),
                       const SizedBox(height: 24),
                       DominantComponentWidget(
                         items: dominantComponents,
-                      ),
-                      const SizedBox(height: 24),
-                      RecentScanWidget(
-                        recentItem: latestScan,
-                        onSeeAllTap: () => _onNavigationTap(3),
-                        onStartScanTap: () => _onNavigationTap(2),
-                        onItemTap: _handleRecentProductTap,
                       ),
                       const SizedBox(height: 24),
                     ],

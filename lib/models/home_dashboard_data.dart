@@ -158,6 +158,25 @@ class DailyAdiSummary {
   }
 }
 
+enum TrendPeriod {
+  sevenDays('7 Hari', 7),
+  thirtyDays('30 Hari', 30);
+
+  const TrendPeriod(this.label, this.days);
+  final String label;
+  final int days;
+}
+
+enum TrendMetric {
+  adi('ADI (%)', '%'),
+  sugar('Gula (g)', 'g'),
+  sodium('Natrium (mg)', 'mg');
+
+  const TrendMetric(this.label, this.unit);
+  final String label;
+  final String unit;
+}
+
 /// Model untuk Riwayat Pindai Terbaru
 class RecentScanItem {
   final String id;
