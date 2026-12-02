@@ -40,7 +40,7 @@ class ScanRecord {
     DateTime? scannedAt,
     DateTime? consumedAt,
   }) {
-    final risk = analysis.overallRisk;
+    final risk = analysis.personalizedRisk ?? analysis.overallRisk;
     final riskString = switch (risk) {
       RiskLevel.bahaya => 'bahaya',
       RiskLevel.waspada => 'waspada',
@@ -49,10 +49,17 @@ class ScanRecord {
     };
 
     String? warning;
+    final userWarnings = analysis.triggeredUserWarnings;
     final riskyAdditives = analysis.additives
         .where((a) => a.riskLevel != RiskLevel.aman)
         .toList();
-    if (riskyAdditives.isNotEmpty) {
+    if (userWarnings.isNotEmpty) {
+      final firstWarning = userWarnings.first;
+      final names =
+          firstWarning.additives.map((a) => a.displayName).join(', ');
+      warning =
+          'Peringatan ${firstWarning.condition.label}: mengandung $names.';
+    } else if (riskyAdditives.isNotEmpty) {
       final top = riskyAdditives.first;
       warning = 'Mengandung ${top.displayName}. ${top.summary}';
     } else if (!analysis.hasIngredientData) {

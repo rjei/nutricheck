@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../constants/routes.dart';
+import '../data/models/health_condition.dart';
 import '../services/auth_service.dart';
 
 class HealthSurveyScreen extends StatefulWidget {
@@ -14,15 +15,9 @@ class HealthSurveyScreen extends StatefulWidget {
 class _HealthSurveyScreenState extends State<HealthSurveyScreen> {
   final _authService = AuthService();
 
-  // Multi-select allergy & health condition chips
-  final List<String> _availableConditions = [
-    'Intoleransi Sulfite / Pengawet',
-    'Alergi Kacang & Kedelai',
-    'Hipertensi / Sensitif Garam',
-    'Intoleransi Laktosa',
-    'Diabetes / Batasi Gula',
-    'Riwayat Asma',
-  ];
+  // Multi-select allergy & health condition chips synced with HealthCondition
+  late final List<String> _availableConditions =
+      HealthCondition.all.map((c) => c.label).toList();
 
   late Set<String> _selectedConditions;
   String _selectedGoal = 'Deteksi Bahan Berbahaya & ADI';
@@ -30,11 +25,10 @@ class _HealthSurveyScreenState extends State<HealthSurveyScreen> {
   @override
   void initState() {
     super.initState();
-    // Default selected conditions from active user or initial survey
     final user = _authService.currentUser;
     _selectedConditions = user != null && user.selectedConditions.isNotEmpty
         ? Set.from(user.selectedConditions)
-        : {'Intoleransi Sulfite / Pengawet', 'Alergi Kacang & Kedelai', 'Riwayat Asma'};
+        : <String>{};
 
     if (user != null) {
       _selectedGoal = user.primaryGoal;
@@ -72,21 +66,24 @@ class _HealthSurveyScreenState extends State<HealthSurveyScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  GestureDetector(
-                    onTap: () => Navigator.pop(context),
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFF0F4F8),
-                        shape: BoxShape.circle,
+                  if (Navigator.of(context).canPop())
+                    GestureDetector(
+                      onTap: () => Navigator.pop(context),
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFF0F4F8),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.chevron_left_rounded,
+                          color: Colors.black87,
+                          size: 20,
+                        ),
                       ),
-                      child: const Icon(
-                        Icons.chevron_left_rounded,
-                        color: Colors.black87,
-                        size: 20,
-                      ),
-                    ),
-                  ),
+                    )
+                  else
+                    const SizedBox(width: 36),
                   GestureDetector(
                     onTap: _handleSkip,
                     child: Text(

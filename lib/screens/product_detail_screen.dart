@@ -58,7 +58,13 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     });
     try {
       final full = await _repository.ensureComplete(widget.product);
-      final analysis = await _repository.analyze(full);
+      final selectedLabels =
+          AuthService().currentUser?.selectedConditions ?? const [];
+      final conditionIds = HealthCondition.idsFromLabels(selectedLabels);
+      final analysis = await _repository.analyze(
+        full,
+        userConditionIds: conditionIds,
+      );
       if (!mounted) return;
       setState(() {
         _product = full;
@@ -446,7 +452,7 @@ class _HeroProductCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              _StatusChip(risk: analysis?.overallRisk, loading: analysis == null),
+              _StatusChip(risk: analysis?.personalizedRisk, loading: analysis == null),
             ],
           ),
           const SizedBox(height: 18),
@@ -563,7 +569,7 @@ class _SafetySummaryCard extends StatelessWidget {
                       style: _titleStyle(
                         fontSize: 34,
                         fontWeight: FontWeight.w800,
-                        color: analysis.overallRisk?.color ?? AppColors.textMuted,
+                        color: analysis.personalizedRisk?.color ?? AppColors.textMuted,
                       ),
                     ),
                     TextSpan(
