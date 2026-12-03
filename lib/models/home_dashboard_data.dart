@@ -176,26 +176,3 @@ enum TrendMetric {
   final String label;
   final String unit;
 }
-
-/// Model untuk Riwayat Pindai Terbaru
-class RecentScanItem {
-  final String id;
-  final String productName;
-  final String? brand;
-  final String? imageUrl;
-  final String formattedTime;
-  final String description;
-  final String grade; // Misal: "A+", "A", "B", dll
-  final DateTime scannedAt;
-
-  const RecentScanItem({
-    required this.id,
-    required this.productName,
-    this.brand,
-    this.imageUrl,
-    required this.formattedTime,
-    required this.description,
-    required this.grade,
-    required this.scannedAt,
-  });
-}

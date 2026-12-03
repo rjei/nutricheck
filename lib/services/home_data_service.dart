@@ -42,22 +42,6 @@ class HomeDataService extends ChangeNotifier {
       List.unmodifiable(_dominantComponents);
   TrendPeriod get selectedPeriod => _selectedPeriod;
   TrendMetric get selectedMetric => _selectedMetric;
-  RecentScanItem? get latestScanItem {
-    if (_records.isEmpty) return null;
-    final r = _records.first;
-    final hh = r.scannedAt.hour.toString().padLeft(2, '0');
-    final mm = r.scannedAt.minute.toString().padLeft(2, '0');
-    return RecentScanItem(
-      id: r.id,
-      productName: r.product.name,
-      brand: r.product.brand,
-      imageUrl: r.product.imageUrl,
-      formattedTime: '$hh:$mm',
-      description: r.warning ?? 'Bebas aditif berisiko',
-      grade: (r.product.nutriscoreGrade ?? '-').toUpperCase(),
-      scannedAt: r.scannedAt,
-    );
-  }
 
   void _bindAuthAndHistory() {
     try {
