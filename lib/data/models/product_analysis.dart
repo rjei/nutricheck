@@ -18,6 +18,7 @@ class ProductAnalysis {
     required this.product,
     required this.additives,
     this.unknownAdditiveCodes = const [],
+    this.userConditionIds = const [],
   });
 
   final Product product;
@@ -27,6 +28,9 @@ class ProductAnalysis {
 
   /// Kode aditif pada produk yang belum ada di basis data lokal.
   final List<String> unknownAdditiveCodes;
+
+  /// Id kondisi kesehatan user aktif untuk evaluasi risiko personal.
+  final List<String> userConditionIds;
 
   /// `false` bila produk tidak punya data komposisi sama sekali, sehingga
   /// tidak boleh dinyatakan "Aman".
@@ -39,6 +43,31 @@ class ProductAnalysis {
     return additives
         .map((a) => a.riskLevel)
         .reduce((a, b) => a.severity >= b.severity ? a : b);
+  }
+
+  List<ConditionWarning> get triggeredUserWarnings =>
+      warningsFor(userConditionIds);
+
+  /// Risiko yang disesuaikan dengan kondisi kesehatan/alergi user aktif.
+  RiskLevel? get personalizedRisk {
+    final base = overallRisk;
+    if (base == null) return null;
+    final triggered = triggeredUserWarnings;
+    if (triggered.isEmpty) return base;
+
+    const severeConditionIds = {
+      'peanut_soy_allergy',
+      'phenylketonuria',
+      'sulfite_preservative_sensitivity',
+    };
+
+    final hasSevereCondition = triggered.any(
+      (w) =>
+          severeConditionIds.contains(w.condition.id) ||
+          w.additives.any((a) => a.riskLevel.severity >= RiskLevel.waspada.severity),
+    );
+    if (hasSevereCondition) return RiskLevel.bahaya;
+    return base.severity >= RiskLevel.waspada.severity ? base : RiskLevel.waspada;
   }
 
   int countOf(RiskLevel level) =>

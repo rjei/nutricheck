@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 enum ProductSafety { aman, waspada, bahaya }
 
-enum HistoryFilter { semua, dikonsumsi, bahaya, waspada, aman }
+enum HistoryFilter { semua, favorit, dikonsumsi, bahaya, waspada, aman }
 
 class ActivityProduct {
   final String brand;

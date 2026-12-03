@@ -208,7 +208,10 @@ class ProductRepository {
   }
 
   /// Menganalisis kandungan aditif produk terhadap basis data aditif lokal.
-  Future<ProductAnalysis> analyze(Product product) async {
+  Future<ProductAnalysis> analyze(
+    Product product, {
+    Iterable<String> userConditionIds = const [],
+  }) async {
     await _additives.load();
 
     final found = <String, Additive>{};
@@ -235,6 +238,7 @@ class ProductRepository {
       product: product,
       additives: sorted,
       unknownAdditiveCodes: unknown,
+      userConditionIds: userConditionIds.toSet().toList(),
     );
   }
 
