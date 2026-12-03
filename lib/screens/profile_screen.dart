@@ -96,11 +96,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       builder: (context, _) {
         final user = AuthService().currentUser;
 
-        final userName = user?.fullName ?? 'Budi Santoso';
-        final userMembership =
-            user?.membershipStatus ?? 'Premium Member since January 2024';
-        final userLevel = user?.level ?? 12;
-        final userScore = user?.nutritionScore ?? 85;
+        final userName = user?.fullName ?? 'Pengguna';
+        final userMembership = user?.email ?? '';
+        const userLevel = 1;
+        const userScore = 85;
         final userAvatar = user?.avatarUrl ?? _defaultAvatar;
         final avatarProvider = _avatarImageProvider(userAvatar);
         final selectedConditions = user?.selectedConditions ??
@@ -149,13 +148,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 radius: 40,
                                 backgroundColor: const Color(0xFFE8F4EA),
                                 backgroundImage: avatarProvider,
-                                onBackgroundImageError: (_, __) {},
+                                onBackgroundImageError:
+                                    avatarProvider != null ? (_, __) {} : null,
                                 child: avatarProvider == null
                                     ? const Icon(
-                                  Icons.person_rounded,
-                                  color: primaryGreen,
-                                  size: 34,
-                                )
+                                        Icons.person_rounded,
+                                        color: primaryGreen,
+                                        size: 34,
+                                      )
                                     : null,
                               ),
                             ),
@@ -268,7 +268,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Wrap(
+                if (selectedConditions.isEmpty)
+                  Text(
+                    'Belum ada preferensi diet atau alergi yang dipilih.',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      color: Colors.grey[500],
+                    ),
+                  )
+                else
+                  Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: selectedConditions.map((cond) {
@@ -423,9 +432,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         title: 'Keluar',
                         titleColor: const Color(0xFFD9383A),
                         isLast: true,
-                        onTap: () {
-                          AuthService().logout();
-                          AppRoutes.pushLogin(context);
+                        onTap: () async {
+                          await AuthService().logout();
+                          if (context.mounted) {
+                            AppRoutes.pushLogin(context);
+                          }
                         },
                       ),
                     ],

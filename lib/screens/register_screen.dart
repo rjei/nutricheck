@@ -1,7 +1,12 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+
+import '../constants/routes.dart';
 import '../services/auth_service.dart';
-import 'health_survey_screen.dart';
+import '../widgets/auth_form_components.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -14,46 +19,102 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _confirmPasswordController = TextEditingController();
 
   bool _obscurePassword = true;
-  bool _obscureConfirmPassword = true;
-  bool _agreeTerms = true;
+  bool _agreeTerms = false;
+  bool _isLoading = false;
+  bool _isGoogleLoading = false;
+  int _passwordStrength = 0;
+
   final _authService = AuthService();
 
-  void _handleRegister() {
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  void _evaluatePasswordStrength(String value) {
+    int score = 0;
+    if (value.isNotEmpty) score++;
+    if (value.length >= 8) score++;
+    if (RegExp(r'[A-Z]').hasMatch(value) && RegExp(r'[0-9]').hasMatch(value)) {
+      score++;
+    }
+    if (RegExp(r'[!@#\$%^&*(),.?":{}|<>]').hasMatch(value)) score++;
+    setState(() => _passwordStrength = score);
+  }
+
+  Future<void> _handleRegister() async {
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
-    final confirmPassword = _confirmPasswordController.text.trim();
+    final password = _passwordController.text;
 
-    if (name.isEmpty || email.isEmpty || password.isEmpty || confirmPassword.isEmpty) {
+    if (name.isEmpty || email.isEmpty || password.isEmpty) {
       _showError('Silakan lengkapi semua kolom pendaftaran.');
       return;
     }
 
-    if (password != confirmPassword) {
-      _showError('Konfirmasi kata sandi tidak cocok.');
+    if (password.length < 8) {
+      _showError('Kata sandi minimal 8 karakter.');
       return;
     }
 
     if (!_agreeTerms) {
-      _showError('Anda harus menyetujui Ketentuan Layanan & Penafian Medis.');
+      _showError(
+        'Anda harus menyetujui Ketentuan Layanan, Kebijakan Privasi, dan Pernyataan Medis.',
+      );
       return;
     }
 
-    // Register user in mock DB & navigate to Health Survey
-    _authService.registerUser(
-      fullName: name,
-      email: email,
-      password: password,
-    );
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => const HealthSurveyScreen()),
-    );
+    setState(() => _isLoading = true);
+    try {
+      await _authService.registerUser(
+        fullName: name,
+        email: email,
+        password: password,
+      );
+      if (!mounted) return;
+      context.go(AppRoutes.healthSurvey);
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      _showError(_mapFirebaseAuthError(e.code));
+    } catch (_) {
+      if (!mounted) return;
+      _showError('Pendaftaran gagal. Silakan coba lagi.');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
+
+  Future<void> _handleGoogleSignUp() async {
+    setState(() => _isGoogleLoading = true);
+    try {
+      final success = await _authService.signInWithGoogle();
+      if (!mounted) return;
+      if (!success) {
+        _showError('Pendaftaran dengan Google dibatalkan.');
+        return;
+      }
+      final completed =
+          _authService.currentUser?.hasCompletedHealthSurvey ?? false;
+      context.go(completed ? AppRoutes.home : AppRoutes.healthSurvey);
+    } catch (_) {
+      if (!mounted) return;
+      _showError('Gagal masuk dengan Google. Periksa koneksi Anda.');
+    } finally {
+      if (mounted) setState(() => _isGoogleLoading = false);
+    }
+  }
+
+  String _mapFirebaseAuthError(String code) => switch (code) {
+        'email-already-in-use' => 'Email sudah terdaftar. Silakan masuk.',
+        'invalid-email' => 'Format email tidak valid.',
+        'weak-password' => 'Kata sandi terlalu lemah.',
+        _ => 'Terjadi kesalahan autentikasi ($code).',
+      };
 
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -64,390 +125,258 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    const primaryGreen = Color(0xFF0F5132);
-
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              // Top Header Row
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.favorite_border_rounded, color: primaryGreen, size: 20),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Nutricheck',
-                    style: GoogleFonts.comfortaa(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 28),
-
-              // Title & Subtitle
-              Text(
-                'Buat Akun Baru',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: const Color(0xFF0F172A),
-                  letterSpacing: -0.5,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Mulai perjalanan hidup sehat dan pantau batas aman\naditif pangan harian Anda.',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 13,
-                  color: Colors.grey[500],
-                  height: 1.4,
-                ),
-              ),
-
-              const SizedBox(height: 28),
-
-              // Nama Lengkap Input
-              TextField(
-                controller: _nameController,
-                style: GoogleFonts.plusJakartaSans(fontSize: 14, color: Colors.black87),
-                decoration: InputDecoration(
-                  labelText: 'Nama Lengkap',
-                  labelStyle: GoogleFonts.plusJakartaSans(color: Colors.grey[500], fontSize: 13),
-                  prefixIcon: Icon(Icons.person_outline_rounded, color: Colors.grey[400], size: 20),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: const BorderSide(color: primaryGreen, width: 1.5),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 14),
-
-              // Alamat Email Input
-              TextField(
-                controller: _emailController,
-                keyboardType: TextInputType.emailAddress,
-                style: GoogleFonts.plusJakartaSans(fontSize: 14, color: Colors.black87),
-                decoration: InputDecoration(
-                  labelText: 'Alamat Email',
-                  labelStyle: GoogleFonts.plusJakartaSans(color: Colors.grey[500], fontSize: 13),
-                  prefixIcon: Icon(Icons.mail_outline_rounded, color: Colors.grey[400], size: 20),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: const BorderSide(color: primaryGreen, width: 1.5),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 14),
-
-              // Kata Sandi Input
-              TextField(
-                controller: _passwordController,
-                obscureText: _obscurePassword,
-                style: GoogleFonts.plusJakartaSans(fontSize: 14, color: Colors.black87),
-                decoration: InputDecoration(
-                  labelText: 'Kata Sandi',
-                  labelStyle: GoogleFonts.plusJakartaSans(color: Colors.grey[500], fontSize: 13),
-                  prefixIcon: Icon(Icons.lock_outline_rounded, color: Colors.grey[400], size: 20),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                      color: Colors.grey[400],
-                      size: 20,
-                    ),
-                    onPressed: () {
-                      setState(() {
-                        _obscurePassword = !_obscurePassword;
-                      });
-                    },
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: const BorderSide(color: primaryGreen, width: 1.5),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 14),
-
-              // Konfirmasi Sandi Input
-              TextField(
-                controller: _confirmPasswordController,
-                obscureText: _obscureConfirmPassword,
-                style: GoogleFonts.plusJakartaSans(fontSize: 14, color: Colors.black87),
-                decoration: InputDecoration(
-                  labelText: 'Konfirmasi Sandi',
-                  labelStyle: GoogleFonts.plusJakartaSans(color: Colors.grey[500], fontSize: 13),
-                  prefixIcon: Icon(Icons.verified_user_outlined, color: Colors.grey[400], size: 20),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _obscureConfirmPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                      color: Colors.grey[400],
-                      size: 20,
-                    ),
-                    onPressed: () {
-                      setState(() {
-                        _obscureConfirmPassword = !_obscureConfirmPassword;
-                      });
-                    },
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: const BorderSide(color: primaryGreen, width: 1.5),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
-              // Terms Agreement Checkbox
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: Checkbox(
-                      value: _agreeTerms,
-                      activeColor: primaryGreen,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      onChanged: (val) {
-                        setState(() {
-                          _agreeTerms = val ?? false;
-                        });
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: RichText(
-                      text: TextSpan(
-                        text: 'Saya setuju dengan ',
-                        style: GoogleFonts.plusJakartaSans(fontSize: 11, color: Colors.grey[600]),
-                        children: [
-                          TextSpan(
-                            text: 'Ketentuan Layanan',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontWeight: FontWeight.bold,
-                              color: Colors.black87,
-                            ),
-                          ),
-                          TextSpan(
-                            text: ' & ',
-                            style: GoogleFonts.plusJakartaSans(color: Colors.grey[600]),
-                          ),
-                          TextSpan(
-                            text: 'Penafian Medis Nutricheck.',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontWeight: FontWeight.bold,
-                              color: primaryGreen,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 24),
-
-              // Primary Register Button
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: _handleRegister,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryGreen,
-                    elevation: 2,
-                    shadowColor: primaryGreen.withValues(alpha: 0.3),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(26),
-                    ),
-                  ),
-                  child: Text(
-                    'Daftar Sekarang',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 28),
-
-              // Social Register Divider
-              Row(
-                children: [
-                  Expanded(child: Divider(color: Colors.grey[200])),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: Text(
-                      'ATAU DAFTAR DENGAN',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 10,
-                        color: Colors.grey[400],
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-                  Expanded(child: Divider(color: Colors.grey[200])),
-                ],
-              ),
-
-              const SizedBox(height: 20),
-
-              // Social Buttons
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.grey[200]!),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            'G',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.red[600],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Google',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: const Color(0xFF0F172A),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Container(
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.grey[200]!),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.apple, color: Colors.black, size: 20),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Apple',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: const Color(0xFF0F172A),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 28),
-
-              // Footer Login Link
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'Sudah punya akun? ',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      color: Colors.grey[500],
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: () => Navigator.pop(context),
-                    child: Text(
-                      'Masuk ke Akun',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: primaryGreen,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 16),
-            ],
+  void _showLegalDialog(String title, String body) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          title,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
           ),
         ),
+        content: Text(
+          body,
+          style: GoogleFonts.plusJakartaSans(fontSize: 13, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const primaryGreen = AuthHeroLayout.primaryGreen;
+
+    return AuthHeroLayout(
+      appBarTitle: 'Create Account',
+      headerTitle: 'Buat Akun Baru',
+      headerSubtitle:
+          'Mulai deteksi bahan aditif berbahaya &\npantau nutrisi harian',
+      onBackTap: () => context.go(AppRoutes.login),
+      cardChild: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AuthGoogleButton(
+            label: 'Daftar dengan Google',
+            isLoading: _isGoogleLoading,
+            onPressed: _isLoading ? null : _handleGoogleSignUp,
+          ),
+          const SizedBox(height: 18),
+          const AuthOrDivider(),
+          const SizedBox(height: 16),
+          AuthLabeledField(
+            label: 'Nama Lengkap',
+            controller: _nameController,
+            hintText: 'Nama lengkap Anda',
+            prefixIcon: Icons.person_outline_rounded,
+          ),
+          const SizedBox(height: 14),
+          AuthLabeledField(
+            label: 'Alamat Email',
+            controller: _emailController,
+            hintText: 'nama@email.com',
+            prefixIcon: Icons.mail_outline_rounded,
+            keyboardType: TextInputType.emailAddress,
+          ),
+          const SizedBox(height: 14),
+          AuthLabeledField(
+            label: 'Kata Sandi',
+            controller: _passwordController,
+            hintText: 'Minimal 8 karakter',
+            prefixIcon: Icons.lock_outline_rounded,
+            obscureText: _obscurePassword,
+            onChanged: _evaluatePasswordStrength,
+            suffixIcon: IconButton(
+              icon: Icon(
+                _obscurePassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                color: const Color(0xFF94A3B8),
+                size: 19,
+              ),
+              onPressed: () =>
+                  setState(() => _obscurePassword = !_obscurePassword),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              ...List.generate(4, (index) {
+                final active = index < _passwordStrength;
+                final barColor = _passwordStrength <= 1
+                    ? const Color(0xFFEF4444)
+                    : _passwordStrength == 2
+                        ? const Color(0xFFF59E0B)
+                        : const Color(0xFF4ADE80);
+                return Expanded(
+                  child: Container(
+                    height: 4,
+                    margin: EdgeInsets.only(right: index < 3 ? 6 : 10),
+                    decoration: BoxDecoration(
+                      color: active ? barColor : const Color(0xFFE2E8F0),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                );
+              }),
+              Text(
+                'Kekuatan Sandi',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 10.5,
+                  color: const Color(0xFF64748B),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 20,
+                height: 20,
+                child: Checkbox(
+                  value: _agreeTerms,
+                  activeColor: primaryGreen,
+                  side: const BorderSide(color: Color(0xFFCBD5E1)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  onChanged: (val) =>
+                      setState(() => _agreeTerms = val ?? false),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: RichText(
+                  text: TextSpan(
+                    text: 'Saya menyetujui ',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11.5,
+                      color: const Color(0xFF64748B),
+                      height: 1.45,
+                    ),
+                    children: [
+                      TextSpan(
+                        text: 'Ketentuan Layanan',
+                        style: const TextStyle(
+                          color: primaryGreen,
+                          fontWeight: FontWeight.w600,
+                          decoration: TextDecoration.underline,
+                        ),
+                        recognizer: TapGestureRecognizer()
+                          ..onTap = () => _showLegalDialog(
+                                'Ketentuan Layanan',
+                                'Dengan menggunakan Nutricheck, Anda setuju menggunakan informasi bahan pangan sebagai referensi edukatif pribadi.',
+                              ),
+                      ),
+                      const TextSpan(text: ', '),
+                      TextSpan(
+                        text: 'Kebijakan Privasi',
+                        style: const TextStyle(
+                          color: primaryGreen,
+                          fontWeight: FontWeight.w600,
+                          decoration: TextDecoration.underline,
+                        ),
+                        recognizer: TapGestureRecognizer()
+                          ..onTap = () => _showLegalDialog(
+                                'Kebijakan Privasi',
+                                'Data profil dan preferensi kesehatan Anda disimpan secara aman di akun Firebase Anda dan tidak dibagikan ke pihak ketiga.',
+                              ),
+                      ),
+                      const TextSpan(text: ', dan '),
+                      TextSpan(
+                        text: 'Pernyataan Medis',
+                        style: const TextStyle(
+                          color: primaryGreen,
+                          fontWeight: FontWeight.w600,
+                          decoration: TextDecoration.underline,
+                        ),
+                        recognizer: TapGestureRecognizer()
+                          ..onTap = () => _showLegalDialog(
+                                'Pernyataan Medis',
+                                'Analisis zat aditif dan batas ADI bersifat informatif dan tidak menggantikan konsultasi dokter atau ahli gizi.',
+                              ),
+                      ),
+                      const TextSpan(text: ' Nutricheck.'),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+          SizedBox(
+            height: 50,
+            child: ElevatedButton(
+              onPressed: (_isLoading || _isGoogleLoading)
+                  ? null
+                  : _handleRegister,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primaryGreen,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(25),
+                ),
+              ),
+              child: _isLoading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          'Buat Akun',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.arrow_forward_rounded, size: 18),
+                      ],
+                    ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'Sudah memiliki akun? ',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  color: const Color(0xFF64748B),
+                ),
+              ),
+              GestureDetector(
+                onTap: () => context.go(AppRoutes.login),
+                child: Text(
+                  'Masuk',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: primaryGreen,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

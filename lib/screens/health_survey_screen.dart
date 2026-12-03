@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../constants/routes.dart';
 import '../services/auth_service.dart';
-import 'home_screen.dart';
 
 class HealthSurveyScreen extends StatefulWidget {
   const HealthSurveyScreen({super.key});
@@ -40,17 +41,20 @@ class _HealthSurveyScreenState extends State<HealthSurveyScreen> {
     }
   }
 
-  void _handleSaveAndContinue() {
-    _authService.updateHealthSurvey(
+  Future<void> _handleSaveAndContinue() async {
+    await _authService.updateHealthSurvey(
       conditions: _selectedConditions.toList(),
       primaryGoal: _selectedGoal,
+      hasCompletedHealthSurvey: true,
     );
+    if (!mounted) return;
+    context.go(AppRoutes.home);
+  }
 
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (context) => const HomeScreen()),
-      (route) => false,
-    );
+  Future<void> _handleSkip() async {
+    await _authService.updateHasCompletedSurvey(true);
+    if (!mounted) return;
+    context.go(AppRoutes.home);
   }
 
   @override
@@ -84,7 +88,7 @@ class _HealthSurveyScreenState extends State<HealthSurveyScreen> {
                     ),
                   ),
                   GestureDetector(
-                    onTap: _handleSaveAndContinue,
+                    onTap: _handleSkip,
                     child: Text(
                       'Lewati',
                       style: GoogleFonts.plusJakartaSans(
