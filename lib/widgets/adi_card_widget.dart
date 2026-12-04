@@ -322,9 +322,14 @@ class AdiCardWidget extends StatelessWidget {
             color: const Color(0xFF0F172A),
           ),
         ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+        const SizedBox(width: 8),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
             PopupMenuButton<TrendMetric>(
               initialValue: activeMetric,
               onSelected: (metric) {
@@ -367,6 +372,8 @@ class AdiCardWidget extends StatelessWidget {
               child: _trendPill(activePeriod.label),
             ),
           ],
+            ),
+          ),
         ),
       ],
     );
@@ -486,6 +493,11 @@ class AdiCardWidget extends StatelessWidget {
                     return const SizedBox.shrink();
                   }
                   final bool isToday = point.isToday || index == points.length - 1;
+                  if (!isToday &&
+                      points.length > 7 &&
+                      index >= points.length - 3) {
+                    return const SizedBox.shrink();
+                  }
 
                   return Padding(
                     padding: const EdgeInsets.only(top: 8.0),

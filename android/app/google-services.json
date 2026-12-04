@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "1007516535377-5uejjbbgchrl87sa3i3tfp8a7kltrorj.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.nutricheck",
+            "certificate_hash": "c9e99ee3188b06631475d7f0957170646330d1e4"
+          }
+        },
+        {
           "client_id": "1007516535377-iadd4uh7gqjpaai5bqbqd4a57dak88cg.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {

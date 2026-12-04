@@ -101,9 +101,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
       final completed =
           _authService.currentUser?.hasCompletedHealthSurvey ?? false;
       context.go(completed ? AppRoutes.home : AppRoutes.healthSurvey);
-    } catch (_) {
+    } catch (e, st) {
+      debugPrint('Google Sign-Up error: $e\n$st');
       if (!mounted) return;
-      _showError('Gagal masuk dengan Google. Periksa koneksi Anda.');
+      _showError('Gagal masuk dengan Google: $e');
     } finally {
       if (mounted) setState(() => _isGoogleLoading = false);
     }
