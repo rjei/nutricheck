@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "1007516535377-fu49f1irjt5pulghhjnj5uuh5sbdioqr.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.nutricheck",
+            "certificate_hash": "6bf710d7b54850d6195f976d708ba5f4da50705b"
+          }
+        },
+        {
           "client_id": "1007516535377-iadd4uh7gqjpaai5bqbqd4a57dak88cg.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
