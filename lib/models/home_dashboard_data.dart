@@ -158,25 +158,21 @@ class DailyAdiSummary {
   }
 }
 
-/// Model untuk Riwayat Pindai Terbaru
-class RecentScanItem {
-  final String id;
-  final String productName;
-  final String? brand;
-  final String? imageUrl;
-  final String formattedTime;
-  final String description;
-  final String grade; // Misal: "A+", "A", "B", dll
-  final DateTime scannedAt;
+enum TrendPeriod {
+  sevenDays('7 Hari', 7),
+  thirtyDays('30 Hari', 30);
 
-  const RecentScanItem({
-    required this.id,
-    required this.productName,
-    this.brand,
-    this.imageUrl,
-    required this.formattedTime,
-    required this.description,
-    required this.grade,
-    required this.scannedAt,
-  });
+  const TrendPeriod(this.label, this.days);
+  final String label;
+  final int days;
+}
+
+enum TrendMetric {
+  adi('ADI (%)', '%'),
+  sugar('Gula (g)', 'g'),
+  sodium('Natrium (mg)', 'mg');
+
+  const TrendMetric(this.label, this.unit);
+  final String label;
+  final String unit;
 }

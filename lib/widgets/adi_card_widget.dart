@@ -66,11 +66,19 @@ class GradientCircularProgressPainter extends CustomPainter {
 class AdiCardWidget extends StatelessWidget {
   final DailyAdiSummary? summary;
   final List<WeeklyTrendPoint>? weeklyPoints;
+  final TrendPeriod? selectedPeriod;
+  final TrendMetric? selectedMetric;
+  final ValueChanged<TrendPeriod>? onPeriodChanged;
+  final ValueChanged<TrendMetric>? onMetricChanged;
 
   const AdiCardWidget({
     super.key,
     this.summary,
     this.weeklyPoints,
+    this.selectedPeriod,
+    this.selectedMetric,
+    this.onPeriodChanged,
+    this.onMetricChanged,
   });
 
   @override
@@ -79,6 +87,10 @@ class AdiCardWidget extends StatelessWidget {
         summary ?? HomeDataService.instance.dailyAdiSummary;
     final effectivePoints =
         weeklyPoints ?? HomeDataService.instance.weeklyTrendPoints;
+    final effectivePeriod =
+        selectedPeriod ?? HomeDataService.instance.selectedPeriod;
+    final effectiveMetric =
+        selectedMetric ?? HomeDataService.instance.selectedMetric;
 
     return Container(
       width: double.infinity,
@@ -122,13 +134,13 @@ class AdiCardWidget extends StatelessWidget {
 
           const SizedBox(height: 28),
 
-          // 4. Header Tren Toleransi & Dropdown "Minggu ini"
-          _buildTrendHeader(),
+          // 4. Header Tren Toleransi & Dropdown Metrik/Periode
+          _buildTrendHeader(effectivePeriod, effectiveMetric),
 
           const SizedBox(height: 12),
 
-          // 5. Line Chart Spline fl_chart (7 hari Senin-Minggu)
-          _buildSmoothLineChart(effectivePoints),
+          // 5. Line Chart Spline fl_chart
+          _buildSmoothLineChart(effectivePoints, effectiveMetric),
         ],
       ),
     );
@@ -295,7 +307,10 @@ class AdiCardWidget extends StatelessWidget {
     );
   }
 
-  Widget _buildTrendHeader() {
+  Widget _buildTrendHeader(
+    TrendPeriod activePeriod,
+    TrendMetric activeMetric,
+  ) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -307,38 +322,97 @@ class AdiCardWidget extends StatelessWidget {
             color: const Color(0xFF0F172A),
           ),
         ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: const Color(0xFFE2E8F0), width: 0.8),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Minggu ini',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  color: const Color(0xFF475569),
-                ),
-              ),
-              const SizedBox(width: 4),
-              const Icon(
-                Icons.keyboard_arrow_down_rounded,
-                size: 16,
-                color: Color(0xFF64748B),
-              ),
-            ],
+        const SizedBox(width: 8),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+            PopupMenuButton<TrendMetric>(
+              initialValue: activeMetric,
+              onSelected: (metric) {
+                (onMetricChanged ?? HomeDataService.instance.setTrendMetric)(
+                  metric,
+                );
+              },
+              itemBuilder: (context) => TrendMetric.values
+                  .map(
+                    (m) => PopupMenuItem<TrendMetric>(
+                      value: m,
+                      child: Text(
+                        m.label,
+                        style: GoogleFonts.plusJakartaSans(fontSize: 12),
+                      ),
+                    ),
+                  )
+                  .toList(),
+              child: _trendPill(activeMetric.label),
+            ),
+            const SizedBox(width: 6),
+            PopupMenuButton<TrendPeriod>(
+              initialValue: activePeriod,
+              onSelected: (period) {
+                (onPeriodChanged ?? HomeDataService.instance.setTrendPeriod)(
+                  period,
+                );
+              },
+              itemBuilder: (context) => TrendPeriod.values
+                  .map(
+                    (p) => PopupMenuItem<TrendPeriod>(
+                      value: p,
+                      child: Text(
+                        p.label,
+                        style: GoogleFonts.plusJakartaSans(fontSize: 12),
+                      ),
+                    ),
+                  )
+                  .toList(),
+              child: _trendPill(activePeriod.label),
+            ),
+          ],
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildSmoothLineChart(List<WeeklyTrendPoint> points) {
+  Widget _trendPill(String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFE2E8F0), width: 0.8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            text,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+              color: const Color(0xFF475569),
+            ),
+          ),
+          const SizedBox(width: 3),
+          const Icon(
+            Icons.keyboard_arrow_down_rounded,
+            size: 15,
+            color: Color(0xFF64748B),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSmoothLineChart(
+    List<WeeklyTrendPoint> points,
+    TrendMetric activeMetric,
+  ) {
     if (points.isEmpty) {
       return const SizedBox(height: 100);
     }
@@ -346,6 +420,20 @@ class AdiCardWidget extends StatelessWidget {
     final spots = points
         .map((p) => FlSpot(p.dayIndex.toDouble(), p.value))
         .toList();
+    final double maxX = (points.length - 1).toDouble().clamp(1.0, 365.0);
+    final double maxDataValue =
+        points.fold<double>(0.0, (m, p) => p.value > m ? p.value : m);
+    final double baseMaxY = switch (activeMetric) {
+      TrendMetric.adi => 100.0,
+      TrendMetric.sugar => 60.0,
+      TrendMetric.sodium => 2200.0,
+    };
+    final double maxY = maxDataValue > baseMaxY ? maxDataValue * 1.15 : baseMaxY;
+    final double refLineY = switch (activeMetric) {
+      TrendMetric.adi => 60.0,
+      TrendMetric.sugar => 50.0,
+      TrendMetric.sodium => 2000.0,
+    };
 
     return SizedBox(
       height: 110,
@@ -353,9 +441,9 @@ class AdiCardWidget extends StatelessWidget {
       child: LineChart(
         LineChartData(
           minX: 0,
-          maxX: 6,
+          maxX: maxX,
           minY: 0,
-          maxY: 90,
+          maxY: maxY,
           lineTouchData: LineTouchData(
             enabled: true,
             touchTooltipData: LineTouchTooltipData(
@@ -363,8 +451,14 @@ class AdiCardWidget extends StatelessWidget {
                 return touchedSpots.map((spot) {
                   final index = spot.x.toInt().clamp(0, points.length - 1);
                   final point = points[index];
+                  final label = point.dayLabel.isNotEmpty
+                      ? point.dayLabel
+                      : '${point.date.day}/${point.date.month}';
+                  final valText = activeMetric == TrendMetric.sugar
+                      ? spot.y.toStringAsFixed(1)
+                      : spot.y.toInt().toString();
                   return LineTooltipItem(
-                    '${point.dayLabel}: ${spot.y.toInt()}%',
+                    '$label: $valText${activeMetric.unit}',
                     GoogleFonts.plusJakartaSans(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
@@ -395,7 +489,15 @@ class AdiCardWidget extends StatelessWidget {
                     return const SizedBox.shrink();
                   }
                   final point = points[index];
-                  final bool isToday = point.isToday || index == 6;
+                  if (point.dayLabel.isEmpty) {
+                    return const SizedBox.shrink();
+                  }
+                  final bool isToday = point.isToday || index == points.length - 1;
+                  if (!isToday &&
+                      points.length > 7 &&
+                      index >= points.length - 3) {
+                    return const SizedBox.shrink();
+                  }
 
                   return Padding(
                     padding: const EdgeInsets.only(top: 8.0),
@@ -415,11 +517,10 @@ class AdiCardWidget extends StatelessWidget {
               ),
             ),
           ),
-          // Garis horizontal putus-putus batas referensi di atas kurva
           extraLinesData: ExtraLinesData(
             horizontalLines: [
               HorizontalLine(
-                y: 72,
+                y: refLineY,
                 color: const Color(0xFFD1E7DD),
                 strokeWidth: 1,
                 dashArray: [4, 4],
@@ -438,8 +539,7 @@ class AdiCardWidget extends StatelessWidget {
               dotData: FlDotData(
                 show: true,
                 checkToShowDot: (spot, barData) {
-                  // Titik hanya pada hari terakhir (Min) sesuai Gambar 1
-                  return spot.x == 6;
+                  return spot.x == maxX;
                 },
                 getDotPainter: (spot, percent, barData, index) {
                   return FlDotCirclePainter(

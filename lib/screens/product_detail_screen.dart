@@ -10,6 +10,10 @@ import '../data/models/product_analysis.dart';
 import '../data/models/risk_level.dart';
 import '../data/repositories/product_repository.dart';
 import '../services/auth_service.dart';
+import '../services/favorite_service.dart';
+import '../services/scan_history_service.dart';
+import '../widgets/ai_floating_button.dart';
+import '../widgets/ocr_scan_dialog.dart';
 
 class ProductDetailScreen extends StatefulWidget {
   const ProductDetailScreen({
@@ -31,6 +35,7 @@ class ProductDetailScreen extends StatefulWidget {
 
 class _ProductDetailScreenState extends State<ProductDetailScreen> {
   bool _isConsumed = false;
+  String? _historyRecordId;
 
   late Product _product = widget.product;
   ProductAnalysis? _analysis;
@@ -42,6 +47,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   @override
   void initState() {
     super.initState();
+    FavoriteService.instance.initialize();
     _load();
   }
 
@@ -52,12 +58,19 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     });
     try {
       final full = await _repository.ensureComplete(widget.product);
-      final analysis = await _repository.analyze(full);
+      final selectedLabels =
+          AuthService().currentUser?.selectedConditions ?? const [];
+      final conditionIds = HealthCondition.idsFromLabels(selectedLabels);
+      final analysis = await _repository.analyze(
+        full,
+        userConditionIds: conditionIds,
+      );
       if (!mounted) return;
       setState(() {
         _product = full;
         _analysis = analysis;
       });
+      await _persistScanRecord(analysis);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -68,12 +81,34 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     }
   }
 
+  Future<void> _handleToggleFavorite() async {
+    final target = _product.name.trim().isNotEmpty ? _product : widget.product;
+    final added = await FavoriteService.instance.toggleFavorite(target);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          added
+              ? '${target.name} ditambahkan ke riwayat favorit.'
+              : '${target.name} dihapus dari riwayat favorit.',
+          style: _bodyStyle(color: Colors.white),
+        ),
+        backgroundColor: AppColors.primary,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final analysis = _analysis;
 
     return Scaffold(
       backgroundColor: AppColors.background,
+      floatingActionButton: AiFloatingButton(
+        productAnalysis: analysis,
+        label: 'Tanya AI',
+      ),
       appBar: AppBar(
         backgroundColor: AppColors.background,
         elevation: 0,
@@ -91,6 +126,21 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           ),
         ),
         actions: [
+          ListenableBuilder(
+            listenable: FavoriteService.instance,
+            builder: (context, _) {
+              final isFav = FavoriteService.instance.isFavorite(_product) ||
+                  FavoriteService.instance.isFavorite(widget.product);
+              return IconButton(
+                onPressed: _handleToggleFavorite,
+                icon: Icon(
+                  isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                  color: isFav ? const Color(0xFFD9383A) : AppColors.textSecondary,
+                ),
+                tooltip: isFav ? 'Hapus dari Favorit' : 'Simpan ke Favorit',
+              );
+            },
+          ),
           IconButton(
             onPressed: () {},
             icon: const Icon(Icons.ios_share_rounded, color: AppColors.textSecondary),
@@ -104,22 +154,84 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
           children: [
             _HeroProductCard(product: _product, analysis: analysis),
+            if (!_product.hasIngredientData) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline_rounded, color: Color(0xFFD97706), size: 24),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Data Komposisi Belum Lengkap',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: const Color(0xFF92400E),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Open Food Facts belum memiliki daftar komposisi produk ini. Foto label bahan kemasan untuk mendeteksi zat aditifnya.',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11,
+                              color: const Color(0xFFB45309),
+                              height: 1.35,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ElevatedButton.icon(
+                            onPressed: () {
+                              OcrScanDialog.show(
+                                context,
+                                initialBarcode: _product.barcode,
+                                baseProduct: _product,
+                              );
+                            },
+                            icon: const Icon(Icons.document_scanner_rounded, size: 16),
+                            label: const Text('Scan Label Bahan (OCR)'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFD97706),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              elevation: 0,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             if (_error != null)
               _ErrorCard(message: _error!, onRetry: _load)
             else if (analysis == null)
               const _LoadingCard()
             else ...[
-              _SafetySummaryCard(analysis: analysis),
-              const SizedBox(height: 16),
-              _CompositionAnalysisCard(analysis: analysis),
-              const SizedBox(height: 16),
-              _HealthProfileCard(
-                analysis: analysis,
-                conditionLabels:
-                    AuthService().currentUser?.selectedConditions ?? const [],
-              ),
-            ],
+                _SafetySummaryCard(analysis: analysis),
+                const SizedBox(height: 16),
+                _CompositionAnalysisCard(analysis: analysis),
+                const SizedBox(height: 16),
+                _HealthProfileCard(
+                  analysis: analysis,
+                  conditionLabels:
+                  AuthService().currentUser?.selectedConditions ?? const [],
+                ),
+              ],
             const SizedBox(height: 16),
             const _SourceBanner(),
           ],
@@ -205,14 +317,44 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     );
   }
 
-  void _toggleConsumed() {
+  Future<void> _persistScanRecord(ProductAnalysis analysis) async {
+    if (widget.repository != null) return;
+    try {
+      final record = await ScanHistoryService.instance.recordScan(analysis);
+      if (!mounted || record == null) return;
+      setState(() {
+        _historyRecordId = record.id;
+        _isConsumed = record.isConsumed;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _toggleConsumed() async {
+    final nextValue = !_isConsumed;
     setState(() {
-      _isConsumed = !_isConsumed;
+      _isConsumed = nextValue;
     });
+
+    if (widget.repository == null) {
+      try {
+        if (_historyRecordId != null) {
+          await ScanHistoryService.instance
+              .setConsumed(_historyRecordId!, nextValue);
+        } else if (_analysis != null) {
+          final record = await ScanHistoryService.instance.recordScan(
+            _analysis!,
+            isConsumed: nextValue,
+          );
+          _historyRecordId = record?.id;
+        }
+      } catch (_) {}
+    }
+
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          _isConsumed
+          nextValue
               ? 'Produk ditandai sebagai telah dikonsumsi.'
               : 'Status dikonsumsi dibatalkan.',
           style: _bodyStyle(color: Colors.white),
@@ -229,16 +371,16 @@ enum _NutrientLevel { rendah, sedang, tinggi }
 
 extension on _NutrientLevel {
   String get label => switch (this) {
-        _NutrientLevel.rendah => 'Rendah',
-        _NutrientLevel.sedang => 'Sedang',
-        _NutrientLevel.tinggi => 'Tinggi',
-      };
+    _NutrientLevel.rendah => 'Rendah',
+    _NutrientLevel.sedang => 'Sedang',
+    _NutrientLevel.tinggi => 'Tinggi',
+  };
 
   Color get color => switch (this) {
-        _NutrientLevel.rendah => AppColors.primaryAccent,
-        _NutrientLevel.sedang => const Color(0xFFD97706),
-        _NutrientLevel.tinggi => const Color(0xFFB91C1C),
-      };
+    _NutrientLevel.rendah => AppColors.primaryAccent,
+    _NutrientLevel.sedang => const Color(0xFFD97706),
+    _NutrientLevel.tinggi => const Color(0xFFB91C1C),
+  };
 }
 
 _NutrientLevel _sugarLevel(double gPer100) => gPer100 <= 5
@@ -310,13 +452,12 @@ class _HeroProductCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              _StatusChip(risk: analysis?.overallRisk, loading: analysis == null),
+              _StatusChip(risk: analysis?.personalizedRisk, loading: analysis == null),
             ],
           ),
           const SizedBox(height: 18),
           _ProductVisual(imageUrl: product.imageUrl, isBeverage: product.hasCategory('en:beverages')),
           const SizedBox(height: 18),
-
           Row(
             children: [
               Expanded(
@@ -346,7 +487,6 @@ class _HeroProductCard extends StatelessWidget {
               ),
             ],
           ),
-
           if (product.barcode.isNotEmpty) ...[
             const SizedBox(height: 14),
             Container(
@@ -429,7 +569,7 @@ class _SafetySummaryCard extends StatelessWidget {
                       style: _titleStyle(
                         fontSize: 34,
                         fontWeight: FontWeight.w800,
-                        color: analysis.overallRisk?.color ?? AppColors.textMuted,
+                        color: analysis.personalizedRisk?.color ?? AppColors.textMuted,
                       ),
                     ),
                     TextSpan(
@@ -528,7 +668,7 @@ class _CompositionAnalysisCard extends StatelessWidget {
             ingredients.isNotEmpty
                 ? ingredients
                 : 'Data komposisi produk ini belum tersedia di Open Food Facts, '
-                    'sehingga tingkat keamanannya belum dapat dinilai.',
+                'sehingga tingkat keamanannya belum dapat dinilai.',
             style: _bodyStyle(
               color: AppColors.textSecondary,
               height: 1.55,
@@ -538,7 +678,7 @@ class _CompositionAnalysisCard extends StatelessWidget {
             const SizedBox(height: 14),
             Text(
               'Tidak ada aditif yang dikenali dalam basis data NutriCheck. '
-              'Basis data ini masih terbatas, jadi tetap periksa label kemasan.',
+                  'Basis data ini masih terbatas, jadi tetap periksa label kemasan.',
               style: _bodyStyle(color: AppColors.primary, fontWeight: FontWeight.w700, height: 1.45),
             ),
           ],
@@ -684,9 +824,9 @@ class _SourceBanner extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 'Data produk berasal dari Open Food Facts (lisensi ODbL), database terbuka '
-                'hasil kontribusi komunitas, sehingga bisa belum lengkap atau belum terbarui. '
-                'Basis data aditif NutriCheck masih terbatas. Informasi bersifat edukatif dan '
-                'tidak menggantikan saran medis profesional.',
+                    'hasil kontribusi komunitas, sehingga bisa belum lengkap atau belum terbarui. '
+                    'Basis data aditif NutriCheck masih terbatas. Informasi bersifat edukatif dan '
+                    'tidak menggantikan saran medis profesional.',
                 style: _bodyStyle(
                   color: Colors.white.withValues(alpha: 0.92),
                   height: 1.5,
@@ -1148,18 +1288,18 @@ class _ProductVisual extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget placeholder() => Container(
-          width: 120,
-          height: 150,
-          decoration: BoxDecoration(
-            color: AppColors.primarySurface,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Icon(
-            isBeverage ? Icons.local_drink_rounded : Icons.fastfood_rounded,
-            size: 54,
-            color: AppColors.primaryAccent,
-          ),
-        );
+      width: 120,
+      height: 150,
+      decoration: BoxDecoration(
+        color: AppColors.primarySurface,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Icon(
+        isBeverage ? Icons.local_drink_rounded : Icons.fastfood_rounded,
+        size: 54,
+        color: AppColors.primaryAccent,
+      ),
+    );
 
     return Container(
       height: 180,
@@ -1174,12 +1314,12 @@ class _ProductVisual extends StatelessWidget {
           child: imageUrl == null
               ? placeholder()
               : Image.network(
-                  imageUrl!,
-                  width: 120,
-                  height: 150,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => placeholder(),
-                ),
+            imageUrl!,
+            width: 120,
+            height: 150,
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => placeholder(),
+          ),
         ),
       ),
     );

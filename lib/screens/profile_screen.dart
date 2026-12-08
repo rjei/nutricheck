@@ -1,435 +1,557 @@
+import 'dart:io';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../constants/routes.dart';
 import '../services/auth_service.dart';
 import '../widgets/app_header.dart';
-import 'login_screen.dart';
-import 'notification_screen.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    const primaryGreen = Color(0xFF0F5132);
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  static const Color _primaryGreen = Color(0xFF0F5132);
+  final ImagePicker _imagePicker = ImagePicker();
+
+  ImageProvider<Object>? _avatarImageProvider(String source) {
+    final clean = source.trim();
+    if (clean.isEmpty) return null;
+    if (clean.startsWith('http://') || clean.startsWith('https://')) {
+      return NetworkImage(clean);
+    }
+    final file = File(clean);
+    if (file.existsSync()) {
+      return FileImage(file);
+    }
+    return null;
+  }
+
+  Future<void> _pickProfileImageFromGallery() async {
+    try {
+      final picked = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+        maxWidth: 800,
+      );
+      if (picked == null || !mounted) return;
+
+      final activeUser = AuthService().currentUser;
+      if (activeUser != null) {
+        await AuthService().updateProfile(
+          fullName: activeUser.fullName,
+          email: activeUser.email,
+          avatarUrl: picked.path,
+        );
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Foto profil berhasil diperbarui.',
+            style: GoogleFonts.plusJakartaSans(fontSize: 12),
+          ),
+          backgroundColor: _primaryGreen,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Tidak dapat membuka galeri perangkat.',
+            style: GoogleFonts.plusJakartaSans(fontSize: 12),
+          ),
+          backgroundColor: const Color(0xFFD9383A),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  void _showSecurityDialog() {
     final user = AuthService().currentUser;
+    if (user == null) return;
+    final isGoogle = user.provider.toLowerCase() == 'google';
 
-    final userName = user?.fullName ?? 'Budi Santoso';
-    final userMembership = user?.membershipStatus ?? 'Premium Member since January 2024';
-    final userLevel = user?.level ?? 12;
-    final userScore = user?.nutritionScore ?? 85;
-    final userAvatar = user?.avatarUrl ?? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80';
-    final selectedConditions = user?.selectedConditions ?? ['Bebas Gluten', 'Intoleransi Sulfite'];
-
-    return Scaffold(
-      backgroundColor: const Color(0xFFF4F6FB),
-      appBar: AppHeader(
-        onNotificationTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => const NotificationScreen(),
-            ),
-          );
-        },
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-        child: Column(
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          'Keamanan Akun',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.03),
-                    blurRadius: 15,
-                    offset: const Offset(0, 5),
-                  )
-                ],
-              ),
-              child: Column(
-                children: [
-                  Stack(
-                    alignment: Alignment.bottomRight,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(3),
-                        decoration: const BoxDecoration(
-                          color: primaryGreen,
-                          shape: BoxShape.circle,
-                        ),
-                        child: CircleAvatar(
-                          radius: 40,
-                          backgroundColor: const Color(0xFFE8F4EA),
-                          backgroundImage: NetworkImage(userAvatar),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: primaryGreen,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2),
-                        ),
-                        child: const Icon(
-                          Icons.edit_rounded,
-                          size: 12,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    userName,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    userMembership,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11,
-                      color: Colors.grey[500],
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE8F4EA),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Column(
-                          children: [
-                            Text(
-                              'Level $userLevel',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: primaryGreen,
-                              ),
-                            ),
-                            Text(
-                              'Healthy Eater',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 11,
-                                color: primaryGreen,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFEF3D6),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Column(
-                          children: [
-                            Text(
-                              '$userScore% Nutrition',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: const Color(0xFF9A6B00),
-                              ),
-                            ),
-                            Text(
-                              'Score',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 11,
-                                color: const Color(0xFF9A6B00),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+            _securityInfoRow('Email', user.email),
+            const SizedBox(height: 8),
+            _securityInfoRow(
+              'Metode Masuk',
+              isGoogle ? 'Akun Google' : 'Email & Kata Sandi',
             ),
-
-            const SizedBox(height: 24),
-
+            const SizedBox(height: 12),
             Text(
-              'Preferensi Diet & Alergi',
+              isGoogle
+                  ? 'Keamanan akun Anda dikelola langsung melalui autentikasi Google.'
+                  : 'Anda dapat mengirim tautan atur ulang kata sandi ke email terdaftar.',
               style: GoogleFonts.plusJakartaSans(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: Colors.black87,
+                fontSize: 12,
+                color: const Color(0xFF64748B),
+                height: 1.45,
               ),
             ),
-            const SizedBox(height: 12),
-
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: selectedConditions.map((cond) {
-                return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE8F4EA),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: primaryGreen, width: 1.2),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.check_circle_rounded, color: primaryGreen, size: 16),
-                      const SizedBox(width: 8),
-                      Text(
-                        cond,
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: primaryGreen,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
-
-            const SizedBox(height: 24),
-
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Riwayat Favorit',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87,
-                  ),
-                ),
-                Text(
-                  'Lihat Semua',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: primaryGreen,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                children: [
-                  _buildFavoriteItem(
-                    imageUrl: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=150&q=80',
-                    title: 'Salmon Avocado Salad',
-                    subtitle: 'Scan: 12 Feb 2024 • 450 kkal',
-                    isLast: false,
-                  ),
-                  _buildFavoriteItem(
-                    imageUrl: 'https://images.unsplash.com/photo-1525059696034-4967a8e1dca2?auto=format&fit=crop&w=150&q=80',
-                    title: 'Organic Quinoa Burger',
-                    subtitle: 'Scan: 10 Feb 2024 • 320 kkal',
-                    isLast: false,
-                  ),
-                  _buildFavoriteItem(
-                    imageUrl: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=150&q=80',
-                    title: 'Green Revitalize Bowl',
-                    subtitle: 'Scan: 08 Feb 2024 • 280 kkal',
-                    isLast: true,
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            Text(
-              'Pengaturan Akun',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: Colors.black87,
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                children: [
-                  _buildSettingsTile(
-                    context: context,
-                    icon: Icons.notifications_none_rounded,
-                    title: 'Notifikasi',
-                    titleColor: Colors.black87,
-                    isLast: false,
-                    onTap: () {},
-                  ),
-                  _buildSettingsTile(
-                    context: context,
-                    icon: Icons.shield_outlined,
-                    title: 'Keamanan',
-                    titleColor: Colors.black87,
-                    isLast: false,
-                    onTap: () {},
-                  ),
-                  _buildSettingsTile(
-                    context: context,
-                    icon: Icons.logout_rounded,
-                    title: 'Keluar',
-                    titleColor: const Color(0xFFD9383A),
-                    isLast: true,
-                    onTap: () {
-                      AuthService().logout();
-                      Navigator.pushAndRemoveUntil(
-                        context,
-                        MaterialPageRoute(builder: (context) => const LoginScreen()),
-                            (route) => false,
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
           ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Tutup'),
+          ),
+          if (!isGoogle && user.email.isNotEmpty)
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.of(dialogContext).pop();
+                try {
+                  await FirebaseAuth.instance
+                      .sendPasswordResetEmail(email: user.email);
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Tautan reset kata sandi dikirim ke ${user.email}.',
+                        style: GoogleFonts.plusJakartaSans(fontSize: 12),
+                      ),
+                      backgroundColor: _primaryGreen,
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                } catch (_) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Gagal mengirim email reset kata sandi.',
+                        style: GoogleFonts.plusJakartaSans(fontSize: 12),
+                      ),
+                      backgroundColor: const Color(0xFFD9383A),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _primaryGreen,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text('Reset Kata Sandi'),
+            ),
+        ],
       ),
     );
   }
 
-  Widget _buildFavoriteItem({
-    required String imageUrl,
-    required String title,
-    required String subtitle,
-    required bool isLast,
-  }) {
-    const primaryGreen = Color(0xFF0F5132);
-
-    return Column(
+  Widget _securityInfoRow(String label, String value) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.all(12.0),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.network(
-                  imageUrl,
-                  width: 48,
-                  height: 48,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) {
-                    return Container(
-                      width: 48,
-                      height: 48,
-                      color: const Color(0xFFE8F4EA),
-                      child: const Icon(Icons.restaurant, color: primaryGreen, size: 24),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11,
-                        color: Colors.grey[500],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(
-                Icons.favorite_rounded,
-                color: primaryGreen,
-                size: 20,
-              ),
-            ],
+        SizedBox(
+          width: 96,
+          child: Text(
+            label,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: const Color(0xFF64748B),
+            ),
           ),
         ),
-        if (!isLast)
-          Divider(
-            height: 1,
-            color: Colors.grey[100],
-            indent: 12,
-            endIndent: 12,
+        Expanded(
+          child: Text(
+            value,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: const Color(0xFF0F172A),
+            ),
           ),
+        ),
       ],
     );
   }
 
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: AuthService(),
+      builder: (context, _) {
+        final user = AuthService().currentUser;
+        final userName =
+            (user?.fullName.trim().isNotEmpty ?? false) ? user!.fullName : 'Pengguna';
+        final userEmail = user?.email ?? '';
+        final providerLabel =
+            user?.provider.toLowerCase() == 'google' ? 'Google Account' : 'Email Account';
+        final avatarProvider = _avatarImageProvider(user?.avatarUrl ?? '');
+        final selectedConditions = user?.selectedConditions ?? const <String>[];
+
+        return Scaffold(
+          backgroundColor: const Color(0xFFF8FAFC),
+          appBar: const AppHeader(
+            showDefaultActions: true,
+          ),
+          body: SingleChildScrollView(
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  height: 118,
+                  width: double.infinity,
+                  color: _primaryGreen,
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        right: -10,
+                        top: 4,
+                        child: Icon(
+                          Icons.eco_outlined,
+                          size: 110,
+                          color: Colors.white.withValues(alpha: 0.08),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 28, 18, 28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildFloatingCard(
+                        padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
+                        child: Column(
+                          children: [
+                            GestureDetector(
+                              onTap: _pickProfileImageFromGallery,
+                              child: Stack(
+                                alignment: Alignment.bottomRight,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(3),
+                                    decoration: const BoxDecoration(
+                                      color: _primaryGreen,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: CircleAvatar(
+                                      radius: 40,
+                                      backgroundColor: const Color(0xFFE8F4EA),
+                                      backgroundImage: avatarProvider,
+                                      onBackgroundImageError:
+                                          avatarProvider != null ? (_, __) {} : null,
+                                      child: avatarProvider == null
+                                          ? const Icon(
+                                              Icons.person_rounded,
+                                              color: _primaryGreen,
+                                              size: 34,
+                                            )
+                                          : null,
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.all(5),
+                                    decoration: BoxDecoration(
+                                      color: _primaryGreen,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Colors.white,
+                                        width: 2,
+                                      ),
+                                    ),
+                                    child: const Icon(
+                                      Icons.edit_rounded,
+                                      size: 12,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              userName,
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w800,
+                                color: const Color(0xFF0F172A),
+                              ),
+                            ),
+                            if (userEmail.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                userEmail,
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  color: const Color(0xFF64748B),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE8F4EA),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                providerLabel,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: _primaryGreen,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      _buildFloatingCard(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Preferensi Diet & Alergi',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFF0F172A),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () =>
+                                      AppRoutes.pushHealthSurvey(context),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: _primaryGreen,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  child: Text(
+                                    'Ubah',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            if (selectedConditions.isEmpty)
+                              Text(
+                                'Belum ada preferensi diet atau alergi yang dipilih.',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  color: const Color(0xFF64748B),
+                                ),
+                              )
+                            else
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: selectedConditions.map((cond) {
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFE8F4EA),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: _primaryGreen,
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.check_circle_rounded,
+                                          color: _primaryGreen,
+                                          size: 15,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          cond,
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: _primaryGreen,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      _buildFloatingCard(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Column(
+                          children: [
+                            _buildSettingsTile(
+                              icon: Icons.health_and_safety_outlined,
+                              title: 'Preferensi Diet',
+                              subtitle: 'Sesuaikan alergi & kondisi kesehatan',
+                              titleColor: const Color(0xFF0F172A),
+                              isLast: false,
+                              onTap: () => AppRoutes.pushHealthSurvey(context),
+                            ),
+                            _buildSettingsTile(
+                              icon: Icons.shield_outlined,
+                              title: 'Keamanan Akun',
+                              subtitle: 'Info autentikasi & reset kata sandi',
+                              titleColor: const Color(0xFF0F172A),
+                              isLast: false,
+                              onTap: _showSecurityDialog,
+                            ),
+                            _buildSettingsTile(
+                              icon: Icons.logout_rounded,
+                              title: 'Keluar',
+                              titleColor: const Color(0xFFD9383A),
+                              isLast: true,
+                              onTap: () async {
+                                await AuthService().logout();
+                                if (context.mounted) {
+                                  AppRoutes.pushLogin(context);
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildFloatingCard({
+    required Widget child,
+    EdgeInsetsGeometry padding = EdgeInsets.zero,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 22,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+
   Widget _buildSettingsTile({
-    required BuildContext context,
     required IconData icon,
     required String title,
+    String? subtitle,
     required Color titleColor,
     required bool isLast,
     required VoidCallback onTap,
   }) {
+    final isDanger = titleColor == const Color(0xFFD9383A);
     return Column(
       children: [
         ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-          leading: Icon(icon, color: titleColor, size: 22),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+          leading: Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: isDanger
+                  ? const Color(0xFFFEE2E2)
+                  : const Color(0xFFF1F5F9),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: titleColor, size: 20),
+          ),
           title: Text(
             title,
             style: GoogleFonts.plusJakartaSans(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
               color: titleColor,
             ),
           ),
-          trailing: titleColor == const Color(0xFFD9383A)
+          subtitle: subtitle == null
+              ? null
+              : Text(
+                  subtitle,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11,
+                    color: const Color(0xFF64748B),
+                  ),
+                ),
+          trailing: isDanger
               ? null
               : const Icon(
-            Icons.chevron_right_rounded,
-            color: Colors.grey,
-            size: 20,
-          ),
+                  Icons.chevron_right_rounded,
+                  color: Color(0xFF94A3B8),
+                  size: 20,
+                ),
           onTap: onTap,
         ),
         if (!isLast)
-          Divider(
+          const Divider(
             height: 1,
-            color: Colors.grey[100],
-            indent: 16,
-            endIndent: 16,
+            color: Color(0xFFF1F5F9),
+            indent: 18,
+            endIndent: 18,
           ),
       ],
     );

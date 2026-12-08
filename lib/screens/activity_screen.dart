@@ -1,14 +1,15 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../constants/app_colors.dart';
-import '../models/activity_product.dart';
+import '../constants/routes.dart';
 import '../data/models/product.dart';
+import '../data/models/scan_record.dart';
+import '../models/activity_product.dart';
+import '../services/favorite_service.dart';
+import '../services/scan_history_service.dart';
 import '../widgets/app_header.dart';
 import '../widgets/searchbar.dart';
-import 'product_detail_screen.dart';
 
 class ActivityScreen extends StatefulWidget {
   const ActivityScreen({super.key});
@@ -19,7 +20,6 @@ class ActivityScreen extends StatefulWidget {
 
 class _ActivityScreenState extends State<ActivityScreen> {
   final TextEditingController _searchController = TextEditingController();
-  late final List<ActivityProduct> _products;
   HistoryFilter _selectedFilter = HistoryFilter.semua;
   String? _timeFilter;
   ProductSafety? _statusFilter;
@@ -28,85 +28,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    _products = [
-      ActivityProduct(
-        brand: 'POCARI SWEAT',
-        title: 'Pocari Sweat 500 ml',
-        time: '10:45',
-        location: 'Supermarket Menteng',
-        safety: ProductSafety.aman,
-        icon: Icons.local_drink_rounded,
-        calories: 120,
-        sugar: 4,
-        fiber: 0,
-        protein: 12,
-        sodium: 35,
-        date: now,
-        isConsumed: true,
-      ),
-      ActivityProduct(
-        brand: 'COCA-COLA',
-        title: 'Coca-Cola 250 ml',
-        time: '08:15',
-        location: 'Kantin Kantor',
-        safety: ProductSafety.waspada,
-        icon: Icons.local_cafe_rounded,
-        calories: 100,
-        sugar: 22,
-        fiber: 1,
-        protein: 0,
-        sodium: 25,
-        date: now,
-        isConsumed: true,
-      ),
-      ActivityProduct(
-        brand: 'CHITATO',
-        title: 'Chitato Sapi Panggang',
-        time: '19:30',
-        location: 'Indomaret Point',
-        safety: ProductSafety.bahaya,
-        icon: Icons.fastfood_rounded,
-        calories: 260,
-        sugar: 2,
-        fiber: 2,
-        protein: 4,
-        sodium: 850,
-        date: now.subtract(const Duration(days: 1)),
-        isConsumed: true,
-        warning: 'Kandungan natrium sangat tinggi (850 mg). Konsumsi terbatas sangat disarankan.',
-      ),
-      ActivityProduct(
-        brand: 'SEGAR',
-        title: 'Salad Buah Segar',
-        time: '12:45',
-        location: 'Kantin Kampus',
-        safety: ProductSafety.aman,
-        icon: Icons.ramen_dining_rounded,
-        calories: 95,
-        sugar: 8,
-        fiber: 6,
-        protein: 3,
-        sodium: 12,
-        date: now.subtract(const Duration(days: 1)),
-        isConsumed: true,
-      ),
-      ActivityProduct(
-        brand: 'ROMA',
-        title: 'Biskuit Gandum Utuh',
-        time: '16:20',
-        location: 'Rumah',
-        safety: ProductSafety.waspada,
-        icon: Icons.cookie_outlined,
-        calories: 150,
-        sugar: 12,
-        fiber: 3,
-        protein: 2,
-        sodium: 180,
-        date: DateTime(now.year, now.month, 3),
-        isConsumed: false,
-      ),
-    ];
+    FavoriteService.instance.initialize();
   }
 
   @override
@@ -115,31 +37,30 @@ class _ActivityScreenState extends State<ActivityScreen> {
     super.dispose();
   }
 
-  List<ActivityProduct> get _filteredProducts {
+  List<ScanRecord> _filterRecords(List<ScanRecord> records) {
     final query = _searchController.text.trim().toLowerCase();
     final now = DateTime.now();
-    return _products.where((product) {
+    return records.where((record) {
+      final product = record.toActivityProduct();
       final searchable =
-      '${product.title} ${product.brand} ${product.warning ?? ''}'
-          .toLowerCase();
+          '${product.title} ${product.brand} ${product.warning ?? ''} ${record.additiveCodes.join(' ')}'
+              .toLowerCase();
       final matchesSearch = query.isEmpty || searchable.contains(query);
       final matchesFilter = switch (_selectedFilter) {
-        HistoryFilter.semua => true,
+        HistoryFilter.semua || HistoryFilter.favorit => true,
         HistoryFilter.dikonsumsi => product.isConsumed,
         HistoryFilter.bahaya => product.safety == ProductSafety.bahaya,
         HistoryFilter.waspada => product.safety == ProductSafety.waspada,
         HistoryFilter.aman => product.safety == ProductSafety.aman,
       };
       final matchesTime = switch (_timeFilter) {
-        'Hari Ini' =>
-        product.date.year == now.year &&
+        'Hari Ini' => product.date.year == now.year &&
             product.date.month == now.month &&
             product.date.day == now.day,
-        'Minggu Ini' =>
-        now.difference(product.date).inDays < 7 &&
+        'Minggu Ini' => now.difference(product.date).inDays < 7 &&
             product.date.isBefore(now.add(const Duration(days: 1))),
         'Bulan Ini' =>
-        product.date.year == now.year && product.date.month == now.month,
+          product.date.year == now.year && product.date.month == now.month,
         _ => true,
       };
       final matchesStatus =
@@ -148,7 +69,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
         'Gula Tinggi' => product.sugar >= 20,
         'Natrium Tinggi' => product.sodium >= 500,
         'Pengawet Sintetis' =>
-        product.warning?.toLowerCase().contains('pengawet') ?? false,
+          product.warning?.toLowerCase().contains('pengawet') ?? false,
         _ => true,
       };
       return matchesSearch &&
@@ -159,32 +80,19 @@ class _ActivityScreenState extends State<ActivityScreen> {
     }).toList();
   }
 
-  List<ActivityProduct> _productsForGroup(
-      List<ActivityProduct> products,
-      int dayOffset,
-      ) {
+  List<ScanRecord> _recordsForGroup(List<ScanRecord> records, int dayOffset) {
     final now = DateTime.now();
-    return products.where((product) {
-      final target = now.subtract(Duration(days: dayOffset));
-      return product.date.year == target.year &&
-          product.date.month == target.month &&
-          product.date.day == target.day;
+    final target = now.subtract(Duration(days: dayOffset));
+    return records.where((record) {
+      final date = record.scannedAt;
+      return date.year == target.year &&
+          date.month == target.month &&
+          date.day == target.day;
     }).toList();
   }
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredProducts;
-    final today = _productsForGroup(filtered, 0);
-    final yesterday = _productsForGroup(filtered, 1);
-    final month = filtered.where((product) {
-      final now = DateTime.now();
-      return product.date.year == now.year &&
-          product.date.month == now.month &&
-          !_productsForGroup(filtered, 0).contains(product) &&
-          !_productsForGroup(filtered, 1).contains(product);
-    }).toList();
-
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: const AppHeader(
@@ -198,33 +106,9 @@ class _ActivityScreenState extends State<ActivityScreen> {
               child: _buildSearchAndFilters(),
             ),
             Expanded(
-              child: CustomScrollView(
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                    sliver: SliverToBoxAdapter(
-                      child: _SummaryCard(products: _products),
-                    ),
-                  ),
-                  if (filtered.isEmpty)
-                    const SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: _EmptyHistory(),
-                    )
-                  else
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
-                      sliver: SliverList(
-                        delegate: SliverChildListDelegate([
-                          if (today.isNotEmpty) _buildGroup('Hari Ini', today),
-                          if (yesterday.isNotEmpty)
-                            _buildGroup('Kemarin', yesterday),
-                          if (month.isNotEmpty) _buildGroup('Bulan Ini', month),
-                        ]),
-                      ),
-                    ),
-                ],
-              ),
+              child: _selectedFilter == HistoryFilter.favorit
+                  ? _buildFavoritesView()
+                  : _buildHistoryStreamView(),
             ),
           ],
         ),
@@ -232,12 +116,126 @@ class _ActivityScreenState extends State<ActivityScreen> {
     );
   }
 
+  Widget _buildHistoryStreamView() {
+    return StreamBuilder<List<ScanRecord>>(
+      stream: ScanHistoryService.instance.streamRecords(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData) {
+          return const Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
+          );
+        }
+
+        final allRecords = snapshot.data ?? const <ScanRecord>[];
+        final allActivityProducts =
+            allRecords.map((r) => r.toActivityProduct()).toList();
+        final filtered = _filterRecords(allRecords);
+
+        final today = _recordsForGroup(filtered, 0);
+        final yesterday = _recordsForGroup(filtered, 1);
+        final todayIds = today.map((e) => e.id).toSet();
+        final yesterdayIds = yesterday.map((e) => e.id).toSet();
+        final now = DateTime.now();
+        final month = filtered.where((record) {
+          final date = record.scannedAt;
+          return date.year == now.year &&
+              date.month == now.month &&
+              !todayIds.contains(record.id) &&
+              !yesterdayIds.contains(record.id);
+        }).toList();
+        final monthIds = month.map((e) => e.id).toSet();
+        final older = filtered
+            .where((record) =>
+                !todayIds.contains(record.id) &&
+                !yesterdayIds.contains(record.id) &&
+                !monthIds.contains(record.id))
+            .toList();
+
+        return CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              sliver: SliverToBoxAdapter(
+                child: _SummaryCard(products: allActivityProducts),
+              ),
+            ),
+            if (filtered.isEmpty)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: _EmptyHistory(),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate([
+                    if (today.isNotEmpty) _buildGroup('Hari Ini', today),
+                    if (yesterday.isNotEmpty)
+                      _buildGroup('Kemarin', yesterday),
+                    if (month.isNotEmpty) _buildGroup('Bulan Ini', month),
+                    if (older.isNotEmpty) _buildGroup('Sebelumnya', older),
+                  ]),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildFavoritesView() {
+    return ListenableBuilder(
+      listenable: FavoriteService.instance,
+      builder: (context, _) {
+        final query = _searchController.text.trim().toLowerCase();
+        final favorites = FavoriteService.instance.favorites.where((product) {
+          if (query.isEmpty) return true;
+          final searchable =
+              '${product.name} ${product.brand ?? ''} ${product.barcode}'
+                  .toLowerCase();
+          return searchable.contains(query);
+        }).toList();
+
+        if (favorites.isEmpty) {
+          return const _EmptyHistory(
+            title: 'Belum ada produk favorit',
+            subtitle:
+                'Tekan ikon hati di halaman detail produk untuk menyimpannya ke favorit.',
+          );
+        }
+
+        return ListView.separated(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+          itemCount: favorites.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 10),
+          itemBuilder: (context, index) {
+            final product = favorites[index];
+            return _FavoriteHistoryCard(
+              product: product,
+              onTap: () =>
+                  AppRoutes.pushProductDetail(context, product: product),
+              onRemove: () => FavoriteService.instance.removeFavorite(product),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Widget _buildSearchAndFilters() {
-    final labels = <String>['Semua', 'Dikonsumsi', 'Bahaya', 'Waspada', 'Aman'];
+    final labels = <String>[
+      'Semua',
+      'Favorit',
+      'Dikonsumsi',
+      'Bahaya',
+      'Waspada',
+      'Aman',
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Aktivitas', style: _text(23, FontWeight.w700)),
+        Text('Riwayat', style: _text(23, FontWeight.w700)),
         const SizedBox(height: 12),
         CustomSearchBar(
           controller: _searchController,
@@ -264,7 +262,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                     label: labels[index],
                     selected: _selectedFilter.index == index,
                     onTap: () => setState(
-                          () => _selectedFilter = HistoryFilter.values[index],
+                      () => _selectedFilter = HistoryFilter.values[index],
                     ),
                   ),
                 ),
@@ -295,7 +293,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
     );
   }
 
-  Widget _buildGroup(String title, List<ActivityProduct> products) {
+  Widget _buildGroup(String title, List<ScanRecord> records) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -305,30 +303,26 @@ class _ActivityScreenState extends State<ActivityScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '$title (${products.length} Produk)',
+                '$title (${records.length} Produk)',
                 style: _text(14, FontWeight.w700),
               ),
               Text(
-                '${products.length} PRODUK',
+                '${records.length} PRODUK',
                 style: _text(9, FontWeight.w600, AppColors.textMuted),
               ),
             ],
           ),
         ),
-        ...products.map(
-              (product) => Padding(
+        ...records.map(
+          (record) => Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: _HistoryItemCard(
-              product: product,
+              product: record.toActivityProduct(),
               onConsumedChanged: (value) =>
-                  setState(() => product.isConsumed = value),
-              onTap: () => Navigator.push(
+                  ScanHistoryService.instance.setConsumed(record.id, value),
+              onTap: () => AppRoutes.pushProductDetail(
                 context,
-                MaterialPageRoute(
-                  builder: (context) => ProductDetailScreen(
-                    product: Product.local(name: product.title, brand: product.brand),
-                  ),
-                ),
+                product: record.product,
               ),
             ),
           ),
@@ -353,7 +347,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Filter Aktivitas', style: _text(18, FontWeight.w700)),
+                Text('Filter Riwayat', style: _text(18, FontWeight.w700)),
                 const SizedBox(height: 16),
                 _sheetCategory(
                   'Waktu',
@@ -457,11 +451,12 @@ class _ActivityScreenState extends State<ActivityScreen> {
       double size,
       FontWeight weight, [
         Color color = AppColors.textPrimary,
-      ]) => GoogleFonts.plusJakartaSans(
-    fontSize: size,
-    fontWeight: weight,
-    color: color,
-  );
+      ]) =>
+      GoogleFonts.plusJakartaSans(
+        fontSize: size,
+        fontWeight: weight,
+        color: color,
+      );
 }
 
 class _FilterChip extends StatelessWidget {
@@ -616,7 +611,8 @@ class _ProgressSegment extends StatelessWidget {
     flex: value == 0 ? 1 : value,
     child: Container(
       height: 8,
-      color: total == 0 || value == 0 ? color.withValues(alpha: 0.15) : color,
+      color:
+      total == 0 || value == 0 ? color.withValues(alpha: 0.15) : color,
     ),
   );
 }
@@ -889,7 +885,8 @@ class _NutritionPill extends StatelessWidget {
             style: GoogleFonts.plusJakartaSans(
               fontSize: 9,
               fontWeight: FontWeight.w700,
-              color: warning ? const Color(0xFFC62828) : AppColors.textPrimary,
+              color:
+              warning ? const Color(0xFFC62828) : AppColors.textPrimary,
             ),
           ),
           if (warning)
@@ -906,8 +903,114 @@ class _NutritionPill extends StatelessWidget {
   );
 }
 
+class _FavoriteHistoryCard extends StatelessWidget {
+  const _FavoriteHistoryCard({
+    required this.product,
+    required this.onTap,
+    required this.onRemove,
+  });
+
+  final Product product;
+  final VoidCallback onTap;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitleParts = [
+      if (product.brand != null && product.brand!.trim().isNotEmpty)
+        product.brand!.trim(),
+      if (product.nutrition.energyKcal != null)
+        '${product.nutrition.energyKcal!.toStringAsFixed(0)} kkal',
+      if (product.barcode.trim().isNotEmpty) product.barcode.trim(),
+    ];
+    final subtitle = subtitleParts.isEmpty
+        ? 'Produk tersimpan'
+        : subtitleParts.join(' • ');
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: _cardDecoration(),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: product.imageUrl != null &&
+                      product.imageUrl!.trim().isNotEmpty
+                  ? Image.network(
+                      product.imageUrl!,
+                      width: 46,
+                      height: 46,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _fallbackThumb(),
+                    )
+                  : _fallbackThumb(),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    product.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              onPressed: onRemove,
+              icon: const Icon(
+                Icons.favorite_rounded,
+                color: AppColors.primary,
+                size: 20,
+              ),
+              tooltip: 'Hapus dari favorit',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _fallbackThumb() => Container(
+        width: 46,
+        height: 46,
+        color: AppColors.primarySurface,
+        child: const Icon(
+          Icons.restaurant_rounded,
+          color: AppColors.primary,
+          size: 22,
+        ),
+      );
+}
+
 class _EmptyHistory extends StatelessWidget {
-  const _EmptyHistory();
+  const _EmptyHistory({
+    this.title = 'Tidak ada riwayat ditemukan',
+    this.subtitle = 'Coba ubah kata kunci atau filter pencarian Anda.',
+  });
+
+  final String title;
+  final String subtitle;
 
   @override
   Widget build(BuildContext context) => Center(
@@ -930,7 +1033,7 @@ class _EmptyHistory extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            'Tidak ada riwayat ditemukan',
+            title,
             textAlign: TextAlign.center,
             style: GoogleFonts.plusJakartaSans(
               fontSize: 14,
@@ -940,7 +1043,7 @@ class _EmptyHistory extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Coba ubah kata kunci atau filter pencarian Anda.',
+            subtitle,
             textAlign: TextAlign.center,
             style: GoogleFonts.plusJakartaSans(
               fontSize: 11,
