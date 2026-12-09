@@ -156,7 +156,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     const primaryGreen = AuthHeroLayout.primaryGreen;
 
     return AuthHeroLayout(
-      appBarTitle: 'Create Account',
       headerTitle: 'Buat Akun Baru',
       headerSubtitle:
           'Mulai deteksi bahan aditif berbahaya &\npantau nutrisi harian',

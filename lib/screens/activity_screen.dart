@@ -24,6 +24,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
   String? _timeFilter;
   ProductSafety? _statusFilter;
   String? _nutritionFilter;
+  bool _isAdvancedFilterOpen = false;
 
   @override
   void initState() {
@@ -244,7 +245,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
             _searchController.clear();
             setState(() {});
           },
-          onFilterTap: _showFilterSheet,
+          onFilterTap: () => setState(() => _isAdvancedFilterOpen = !_isAdvancedFilterOpen),
           hintText: 'Cari produk, merek, atau zat aditif...',
           showTrailingFilter: true,
         ),
@@ -270,7 +271,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
             ),
             const SizedBox(width: 8),
             InkWell(
-              onTap: _showFilterSheet,
+              onTap: () => setState(() => _isAdvancedFilterOpen = !_isAdvancedFilterOpen),
               borderRadius: BorderRadius.circular(12),
               child: Container(
                 height: 34,
@@ -288,6 +289,14 @@ class _ActivityScreenState extends State<ActivityScreen> {
               ),
             ),
           ],
+        ),
+        AnimatedCrossFade(
+          firstChild: const SizedBox.shrink(),
+          secondChild: _buildAdvancedFilterPanel(),
+          crossFadeState: _isAdvancedFilterOpen
+              ? CrossFadeState.showSecond
+              : CrossFadeState.showFirst,
+          duration: const Duration(milliseconds: 200),
         ),
       ],
     );
@@ -332,106 +341,135 @@ class _ActivityScreenState extends State<ActivityScreen> {
     );
   }
 
-  void _showFilterSheet() {
-    var timeFilter = _timeFilter;
-    var statusFilter = _statusFilter;
-    var nutritionFilter = _nutritionFilter;
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: Colors.white,
-      builder: (_) => StatefulBuilder(
-        builder: (context, setSheetState) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Filter Riwayat', style: _text(18, FontWeight.w700)),
-                const SizedBox(height: 16),
-                _sheetCategory(
-                  'Waktu',
-                  ['Hari Ini', 'Minggu Ini', 'Bulan Ini'],
-                  timeFilter,
-                      (value) => setSheetState(() => timeFilter = value),
+  Widget _buildAdvancedFilterPanel() {
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0C000000),
+            blurRadius: 4,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Filter Lanjutan',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: const Color(0xFF191C1E),
                 ),
-                _sheetCategory(
-                  'Status',
-                  ['Aman', 'Waspada', 'Bahaya'],
-                  statusFilter == null ? null : _statusLabel(statusFilter!),
-                      (value) => setSheetState(
-                        () => statusFilter = _statusFromLabel(value),
+              ),
+              TextButton(
+                onPressed: () => setState(() {
+                  _timeFilter = null;
+                  _statusFilter = null;
+                  _nutritionFilter = null;
+                }),
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 0),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(
+                  'Reset',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: const Color(0xFF0F5132),
                   ),
                 ),
-                _sheetCategory(
-                  'Masalah Nutrisi',
-                  ['Gula Tinggi', 'Natrium Tinggi', 'Pengawet Sintetis'],
-                  nutritionFilter,
-                      (value) => setSheetState(() => nutritionFilter = value),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    TextButton(
-                      onPressed: () => setSheetState(() {
-                        timeFilter = null;
-                        statusFilter = null;
-                        nutritionFilter = null;
-                      }),
-                      child: const Text('Reset'),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: () {
-                          setState(() {
-                            _timeFilter = timeFilter;
-                            _statusFilter = statusFilter;
-                            _nutritionFilter = nutritionFilter;
-                          });
-                          Navigator.pop(context);
-                        },
-                        child: const Text('Terapkan Filter'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ),
+          const SizedBox(height: 12),
+          _advancedFilterGroup(
+            'Waktu',
+            ['Hari Ini', 'Minggu Ini', 'Bulan Ini'],
+            _timeFilter,
+            (value) => setState(() {
+              _timeFilter = _timeFilter == value ? null : value;
+            }),
+          ),
+          const SizedBox(height: 14),
+          _advancedFilterGroup(
+            'Status',
+            ['Aman', 'Waspada', 'Bahaya'],
+            _statusFilter == null ? null : _statusLabel(_statusFilter!),
+            (value) => setState(() {
+              final next = _statusFromLabel(value);
+              _statusFilter = _statusFilter == next ? null : next;
+            }),
+          ),
+          const SizedBox(height: 14),
+          _advancedFilterGroup(
+            'Masalah Nutrisi',
+            ['Gula Tinggi', 'Natrium Tinggi', 'Pengawet Sintetis'],
+            _nutritionFilter,
+            (value) => setState(() {
+              _nutritionFilter = _nutritionFilter == value ? null : value;
+            }),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _sheetCategory(
-      String title,
-      List<String> options,
-      String? selected,
-      ValueChanged<String> onSelected,
-      ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: _text(12, FontWeight.w700)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: options
-                .map(
-                  (option) => _FilterChip(
-                label: option,
-                selected: selected == option,
-                onTap: () => onSelected(option),
-              ),
-            )
-                .toList(),
+  Widget _advancedFilterGroup(
+    String title,
+    List<String> options,
+    String? selected,
+    ValueChanged<String> onSelected,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: const Color(0xFF3D4947),
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: options.map((option) {
+            final isSelected = selected == option;
+            return ChoiceChip(
+              label: Text(
+                option,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                  color: isSelected ? Colors.white : const Color(0xFF191C1E),
+                ),
+              ),
+              selected: isSelected,
+              selectedColor: const Color(0xFF0F5132),
+              backgroundColor: const Color(0xFFF7F9FB),
+              side: BorderSide(
+                color: isSelected
+                    ? const Color(0xFF0F5132)
+                    : const Color(0xFFE2E8F0),
+              ),
+              onSelected: (_) => onSelected(option),
+            );
+          }).toList(),
+        ),
+      ],
     );
   }
 

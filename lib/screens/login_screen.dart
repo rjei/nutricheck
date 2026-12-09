@@ -158,7 +158,6 @@ class _LoginScreenState extends State<LoginScreen> {
     const primaryGreen = AuthHeroLayout.primaryGreen;
 
     return AuthHeroLayout(
-      appBarTitle: 'Sign In',
       headerTitle: 'Selamat Datang',
       headerSubtitle:
           'Masuk ke akun Nutricheck untuk memantau\nasupan aditif dan kesehatan Anda.',

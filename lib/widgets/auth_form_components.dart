@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 class AuthHeroLayout extends StatelessWidget {
   const AuthHeroLayout({
     super.key,
-    required this.appBarTitle,
+    this.appBarTitle,
     required this.headerTitle,
     required this.headerSubtitle,
     required this.cardChild,
@@ -12,7 +12,7 @@ class AuthHeroLayout extends StatelessWidget {
     this.onBackTap,
   });
 
-  final String appBarTitle;
+  final String? appBarTitle;
   final String headerTitle;
   final String headerSubtitle;
   final Widget cardChild;
@@ -25,32 +25,6 @@ class AuthHeroLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        centerTitle: true,
-        automaticallyImplyLeading: false,
-        leading: showBackButton
-            ? IconButton(
-                icon: const Icon(
-                  Icons.arrow_back_rounded,
-                  color: Color(0xFF0F172A),
-                  size: 22,
-                ),
-                onPressed: onBackTap ?? () => Navigator.of(context).maybePop(),
-              )
-            : null,
-        title: Text(
-          appBarTitle,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            color: const Color(0xFF0F172A),
-          ),
-        ),
-
-      ),
       body: SingleChildScrollView(
         child: Column(
           children: [
@@ -59,7 +33,12 @@ class AuthHeroLayout extends StatelessWidget {
               children: [
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(22, 26, 22, 54),
+                  padding: EdgeInsets.fromLTRB(
+                    22,
+                    MediaQuery.of(context).padding.top + (showBackButton ? 12 : 26),
+                    22,
+                    64,
+                  ),
                   decoration: const BoxDecoration(
                     color: primaryGreen,
                   ),
@@ -77,6 +56,20 @@ class AuthHeroLayout extends StatelessWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (showBackButton) ...[
+                            IconButton(
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              icon: const Icon(
+                                Icons.arrow_back_rounded,
+                                color: Colors.white,
+                                size: 22,
+                              ),
+                              onPressed: onBackTap ??
+                                  () => Navigator.of(context).maybePop(),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           Text(
                             headerTitle,
                             style: GoogleFonts.plusJakartaSans(
@@ -101,7 +94,12 @@ class AuthHeroLayout extends StatelessWidget {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 128, 18, 28),
+                  padding: EdgeInsets.fromLTRB(
+                    18,
+                    MediaQuery.of(context).padding.top + kToolbarHeight + 178,
+                    18,
+                    28,
+                  ),
                   child: Container(
                     width: double.infinity,
                     padding: const EdgeInsets.fromLTRB(20, 22, 20, 24),
